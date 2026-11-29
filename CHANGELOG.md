@@ -2,6 +2,12 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**Changed**
+
+- On a machine without CasaOS, the install command now also says how to install CasaOS first.
+
 ## 0.1.32 — 2026-11-27
 
 **New**

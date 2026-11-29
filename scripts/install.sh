@@ -19,6 +19,7 @@ main() {
 	fi
 	if [ ! -f "$WWW/index.html" ] || ! command -v systemctl >/dev/null; then
 		echo "CasaOS was not found on this machine ($WWW is missing)." >&2
+		echo "Install CasaOS first: curl -fsSL https://get.casaos.io | sudo bash" >&2
 		exit 1
 	fi
 	local tool
