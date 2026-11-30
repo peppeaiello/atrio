@@ -89,6 +89,9 @@ Screenshots use demo data.
 
 ## Compatibility
 
+Atrio needs CasaOS: it replaces only its web interface and does not work on its own. If CasaOS is not
+installed yet, install it first (`curl -fsSL https://get.casaos.io | sudo bash`), then Atrio.
+
 Tested with CasaOS **v0.4.15**.
 
 ## Install

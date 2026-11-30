@@ -6,7 +6,8 @@ What changes in each Atrio release. The section for a version is also the text o
 
 **Changed**
 
-- On a machine without CasaOS, the install command now also says how to install CasaOS first.
+- On a machine without CasaOS, the install command now says plainly that Atrio needs CasaOS and cannot work
+  without it, and how to install CasaOS first. The README says so too.
 
 ## 0.1.32 — 2026-11-27
 

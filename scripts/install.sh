@@ -17,9 +17,16 @@ main() {
 		echo "Run it as root: curl -fsSL $RAW/scripts/install.sh | sudo bash" >&2
 		exit 1
 	fi
-	if [ ! -f "$WWW/index.html" ] || ! command -v systemctl >/dev/null; then
-		echo "CasaOS was not found on this machine ($WWW is missing)." >&2
-		echo "Install CasaOS first: curl -fsSL https://get.casaos.io | sudo bash" >&2
+	# Atrio is only a web UI: without CasaOS behind it there is nothing for it to show
+	if [ ! -f "$WWW/index.html" ]; then
+		echo "Atrio was not installed: CasaOS was not found on this machine ($WWW is missing)." >&2
+		echo "Atrio is a web interface for CasaOS and cannot work without it." >&2
+		echo "Install CasaOS first, then run this command again:" >&2
+		echo "  curl -fsSL https://get.casaos.io | sudo bash" >&2
+		exit 1
+	fi
+	if ! command -v systemctl >/dev/null; then
+		echo "Atrio was not installed: it needs systemd (the systemctl command), which CasaOS also uses." >&2
 		exit 1
 	fi
 	local tool
