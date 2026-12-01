@@ -148,7 +148,7 @@ export default {
 		restore(backup) {
 			this.$buefy.dialog.confirm({
 				title: this.$t('Go back to this backup?'),
-				message: this.$t('{title} stops, and its settings and the folders in this backup return to {time}. Changes made since then are replaced. A copy of the current state is saved first, so you can undo this.', { title: escapeHtml(this.title), time: this.when(backup.time) }),
+				message: this.$t('{title} stops, and its settings and the folders in this backup return to {time}. Changes made since then are replaced. A copy of the current state is saved first, so you can undo this.', { title: escapeHtml(this.title), time: escapeHtml(this.when(backup.time)) }),
 				confirmText: this.$t('Restore'),
 				cancelText: this.$t('Cancel'),
 				type: 'is-danger',
@@ -162,7 +162,8 @@ export default {
 		remove(backup) {
 			this.$buefy.dialog.confirm({
 				title: this.$t('Delete this backup?'),
-				message: this.$t('The backup of {time} is deleted for good.', { time: this.when(backup.time) }),
+				// A time that is not a date is shown as it is, and it comes from the backup folder
+				message: this.$t('The backup of {time} is deleted for good.', { time: escapeHtml(this.when(backup.time)) }),
 				confirmText: this.$t('Delete'),
 				cancelText: this.$t('Cancel'),
 				type: 'is-danger',

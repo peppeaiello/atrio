@@ -118,6 +118,23 @@ cp "$SB"/atrio.tar.gz* "$ATRIO_STATE/release/"
 echo 9.9.9 > "$ATRIO_STATE/highest-version"
 echo '{"version":"10.0.0"}' > "$ATRIO_WWW/atrio-version.json"
 
+# An update stopped between its two renames (the power went off) left the web UI in www.old
+rm -rf "$ATRIO_WWW.old"
+mv "$ATRIO_WWW" "$ATRIO_WWW.old"
+update --force
+check "the web UI left aside by a stopped update comes back" test -f "$ATRIO_WWW/index.html"
+check "and is not deleted" test ! -e "$ATRIO_WWW.old"
+
+# A step that fails inside a function (the copy kept here is incomplete) ends with an error, not "running"
+cp "$ATRIO_STATE/release/atrio.tar.gz.sha256" "$SB/sha.orig"
+rm "$ATRIO_STATE/release/atrio.tar.gz.sha256"
+echo '<html>CasaOS</html>' > "$ATRIO_WWW/index.html"
+echo '{"state":"done"}' > "$ATRIO_STATE/update-status.json"
+ATRIO_DOWNLOAD="file://$SB/no-release" ATRIO_RESTORE_DELAY=0 bash "$SCRIPTS/atrio-update" --restore >/dev/null 2>&1
+check "a failure inside a function is reported" is "$(sed -n 's/.*"state":"\([^"]*\)".*/\1/p' "$ATRIO_STATE/update-status.json")" error
+cp "$SB/sha.orig" "$ATRIO_STATE/release/atrio.tar.gz.sha256"
+update --force
+
 # Another update running: this one waits, and when it gives up leaves no request for the path unit
 echo token > "$ATRIO_STATE/update-request"
 ( flock 9; sleep 4 ) 9>"$ATRIO_STATE/lock" &

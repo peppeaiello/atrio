@@ -66,6 +66,13 @@ check "a folder whose disk is gone is not used" is "$MESSAGE" "The backup folder
 request ACTION=destination APP=web DEST=
 check "back to the default folder" is "$STATE_" done
 
+# A folder chosen again, with its disk mounted elsewhere than the first time, is noted on the new one
+sed -i "s|\t.*|\t/media/gone|" "$ATRIO_STATE/backup-folders"
+request ACTION=destination APP=web "DEST=$SB/disk2"
+request ACTION=destination APP=web DEST=
+check "an old folder keeps the disk it was last chosen on" lacks "$ATRIO_STATE/backup-folders" /media/gone
+check "and is listed once" is "$(grep -c "disk2/atrio-backups" "$ATRIO_STATE/backup-folders")" 1
+
 request ACTION=backup APP=nope
 check "an unknown app is refused" is "$MESSAGE" "Unknown app"
 request ACTION=nonsense APP=web
@@ -81,6 +88,17 @@ request ACTION=scan APP=web
 check "a request waits for the lock" test $(( $(date +%s) - start )) -ge 1
 check "and then runs" is "$STATE_" done
 wait
+
+# What others write in a backup folder never breaks the list or adds to it
+odd="$ATRIO_BACKUP_DEST/web/20980101-000000"
+echo x > "$odd.tar.gz"
+printf 'TIME=<img src=x>"},{"\nREASON=a"b\\c\nBYTES=1}]\nFOLDER=%s\n' "$ATRIO_APPS/web" > "$odd.info"
+echo x > "$ATRIO_BACKUP_DEST/web/a\"b.tar.gz"
+cp "$odd.info" "$ATRIO_BACKUP_DEST/web/a\"b.info"
+request ACTION=scan APP=web
+check "the list is still JSON" python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$ATRIO_STATE/backups/web.json"
+check "with the time kept as plain text" python3 -c 'import json, sys; b = next(b for b in json.load(open(sys.argv[1]))["backups"] if b["id"] == "20980101-000000"); assert b["time"] == "<img src=x>\"},{\"" and b["bytes"] == 1' "$ATRIO_STATE/backups/web.json"
+check "and no file with another kind of name" python3 -c 'import json, sys; assert not [b for b in json.load(open(sys.argv[1]))["backups"] if "a" in b["id"]]' "$ATRIO_STATE/backups/web.json"
 
 check "the activity log has the backups and restores" has "$ATRIO_STATE/activity.log" "	restore	ok	web	"
 check "and the refusals, with their reason" has "$ATRIO_STATE/activity.log" "	restore	error	web	This backup was changed"

@@ -3,7 +3,8 @@
 # Run by atrio-update.service when Atrio asks for an update (it writes the request file
 # through the CasaOS file API), by atrio-restore.service when a CasaOS update puts its own UI
 # back (--restore), or by hand: sudo atrio-update [--force]
-set -euo pipefail
+# -E: the ERR trap also runs for a command that fails inside a function, or the status stays on "running"
+set -Eeuo pipefail
 
 # The whole script is one block, so bash reads all of it before running a line: the web UI may write
 # a newer updater over this file (repairServer in atrioRelease.js), and bash reads a plain script as
@@ -105,6 +106,13 @@ fail() {
 	echo "$1" >&2
 	exit 1
 }
+
+# The power went off between the two renames of the last update: the web UI is in $WWW.old. It goes
+# back first, or nothing would serve the web UI and the next update would delete it below
+if [ ! -e "$WWW" ] && [ -f "$WWW.old/index.html" ]; then
+	mv "$WWW.old" "$WWW"
+	echo "The web UI was left aside by an update that stopped halfway: it is back"
+fi
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP" "$WWW.new"' EXIT

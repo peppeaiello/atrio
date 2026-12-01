@@ -243,7 +243,8 @@ $(text queue_more $((count - 15)))"
 send_now() {
 	local title="$1" message="$2" priority="$3" tags="$4" result=""
 	if [ "$SERVICE" = gotify ]; then
-		post -F "title=$title" -F "message=$message" -F "priority=$priority" "$URL/message?token=$TOKEN"
+		# --form-string: with -F, curl cuts a text at ";" and reads a file for one starting with "@" or "<"
+		post --form-string "title=$title" --form-string "message=$message" --form-string "priority=$priority" "$URL/message?token=$TOKEN"
 	elif [ "$SERVICE" = apprise ]; then
 		# Apprise API: the key names a saved configuration, whose services all get the message
 		local type=info
@@ -256,7 +257,7 @@ send_now() {
 		[ -n "$TOKEN" ] && auth=(-H "Authorization: Bearer $TOKEN")
 		# ntfy reads the title from a header: RFC 2047 keeps accents intact
 		post "${auth[@]}" -H "Title: =?UTF-8?B?$(printf '%s' "$title" | base64 -w0)?=" \
-			-H "Priority: $priority" -H "Tags: $tags" --data-binary "$message" "$URL/$TOPIC"
+			-H "Priority: $priority" -H "Tags: $tags" --data-raw "$message" "$URL/$TOPIC"
 	fi
 	if [ $? -eq 0 ]; then
 		LAST_SENT="$title"
@@ -280,8 +281,10 @@ check_disks() {
 		elif [ "$used" -lt $((DISK_LIMIT - 5)) ]; then
 			memory_set "$key" 0
 		fi
-	done < <(df -P -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs 2>/dev/null |
-		awk 'NR > 1 && $6 !~ "^/(boot|snap)" { print $5, $6 }')
+	# The mount point is all that follows the fifth column: a disk's label can have spaces
+	# A network folder that does not answer would stop every check after this one: 30 seconds at most
+	done < <(timeout 30 df -P -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs 2>/dev/null |
+		awk 'NR > 1 && $6 !~ "^/(boot|snap)" { mount = $6; for (i = 7; i <= NF; i++) mount = mount " " $i; print $5, mount }')
 }
 
 # --- Disk health --------------------------------------------------------------------------------

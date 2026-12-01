@@ -17,6 +17,10 @@ main() {
 		echo "Run it as root: curl -fsSL $RAW/scripts/install.sh | sudo bash" >&2
 		exit 1
 	fi
+	# An update stopped halfway (the power went off between its two renames) left the web UI aside
+	if [ ! -e "$WWW" ] && [ -f "$WWW.old/index.html" ]; then
+		mv "$WWW.old" "$WWW"
+	fi
 	# Atrio is only a web UI: without CasaOS behind it there is nothing for it to show
 	if [ ! -f "$WWW/index.html" ]; then
 		echo "Atrio was not installed: CasaOS was not found on this machine ($WWW is missing)." >&2
