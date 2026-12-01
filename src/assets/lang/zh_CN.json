@@ -1163,5 +1163,17 @@
   "Greeting text hint": "留空则按时间自动生成，用 {name} 代表用户名。",
   "Greeting text placeholder": "例如：欢迎回家，{name}！",
   "No newer image of {title} was found: the registry of its image did not answer.": "未找到 {title} 的更新镜像：其镜像仓库未响应。",
-  "{title} runs an image chosen in its settings: Atrio updates it on the server, where its services are not installed yet.": "{title} 使用在其设置中指定的镜像：Atrio 会在服务器上更新它，但那里的服务尚未安装。"
+  "{title} runs an image chosen in its settings: Atrio updates it on the server, where its services are not installed yet.": "{title} 使用在其设置中指定的镜像：Atrio 会在服务器上更新它，但那里的服务尚未安装。",
+  "Atrio is free and made by one person. If you find it useful, you can support it on Ko-fi.": "Atrio 免费，由一个人开发。如果它对你有用，可以在 Ko-fi 上支持它。",
+  "What's new in Atrio": "Atrio 新功能",
+  "What's new": "新功能",
+  "What's new in this version": "此版本的新功能",
+  "What changed in this version and the ones before": "此版本及之前版本的变更",
+  "Atrio has been updated to version {version}": "Atrio 已更新到版本 {version}",
+  "You are on version {version}": "当前版本为 {version}",
+  "Not released yet": "尚未发布",
+  "The notes could not be loaded from GitHub.": "无法从 GitHub 加载更新说明。",
+  "Read them on GitHub": "在 GitHub 上查看",
+  "There are no notes for this version.": "此版本没有更新说明。",
+  "opens in a new tab": "在新标签页中打开"
 }

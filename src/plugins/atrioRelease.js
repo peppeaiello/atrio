@@ -5,6 +5,7 @@
 import { reactive } from 'vue'
 import api from '@/service/api.js'
 import { reloadFresh } from '@/plugins/reloadFresh'
+import { isNewer, releaseSections } from '@/plugins/changelog'
 
 const REPO = 'peppeaiello/atrio'
 const STATE = '/var/lib/casaos/atrio'
@@ -26,31 +27,7 @@ export const release = reactive({
 	run: null,
 })
 
-// Semantic versions: 1.2.0 > 1.2.0-rc.2 > 1.2.0-rc.1
-function parseVersion(version) {
-	const [core, pre = ''] = version.replace(/^v/, '').split('-', 2)
-	return { core: core.split('.').map((n) => Number(n) || 0), pre: pre ? pre.split('.') : [] }
-}
-
-export function isNewer(latest, current) {
-	const a = parseVersion(latest)
-	const b = parseVersion(current)
-	for (let i = 0; i < 3; i++) {
-		if ((a.core[i] || 0) !== (b.core[i] || 0)) return (a.core[i] || 0) > (b.core[i] || 0)
-	}
-	if (!a.pre.length || !b.pre.length) return !a.pre.length && b.pre.length > 0
-	for (let i = 0; i < Math.max(a.pre.length, b.pre.length); i++) {
-		const x = a.pre[i]
-		const y = b.pre[i]
-		if (x === undefined || y === undefined) return y === undefined
-		if (x === y) continue
-		const nx = Number(x)
-		const ny = Number(y)
-		if (!Number.isNaN(nx) && !Number.isNaN(ny)) return nx > ny
-		return x > y
-	}
-	return false
-}
+export { isNewer }
 
 export function updateAvailable() {
 	// In development checkLatest never runs, so latest stays empty
@@ -97,6 +74,17 @@ export function checkLatest({ force = false } = {}) {
 		checking = null
 	})()
 	return checking
+}
+
+/**
+ * What changed between this version and the latest release, from the text of the GitHub releases
+ * (the newest 20), newest first. Only asked when someone opens it. The text is not trusted: the
+ * "What's new" window shows it through renderInline (plugins/changelog), never as HTML.
+ */
+export async function releaseNotes(to = release.latest) {
+	const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=20`, { headers: { Accept: 'application/vnd.github+json' } })
+	if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
+	return releaseSections(await res.json(), CURRENT, to)
 }
 
 export function startRechecking() {

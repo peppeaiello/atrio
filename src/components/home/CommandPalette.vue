@@ -6,6 +6,7 @@ import business_ShowNewAppTag from '@/mixins/app/Business_ShowNewAppTag'
 import { ice_i18n } from '@/mixins/base/common-i18n'
 import events from '@/events/events'
 import { escapeHtml } from '@/plugins/appBackup'
+import { openCurrentNotes } from '@/plugins/whatsNew'
 
 // The search engine's name for the hint; a saved address that is not a full URL must not break the list
 function hostOf(engine) {
@@ -35,6 +36,7 @@ export default {
 				{ id: 'network', label: this.$t('Network detail'), hint: this.$t('Which apps and services use the network'), icon: 'swap-vertical', pack: 'mdi', run: () => this.$EventBus.$emit('atrio:open-network') },
 				{ id: 'tailscale', label: this.$t('Remote access'), hint: this.$t('Reach this server from anywhere with Tailscale'), icon: 'vpn', pack: 'mdi', run: () => this.$EventBus.$emit('atrio:open-tailscale') },
 				{ id: 'folder-backups', label: this.$t('Folder backups'), hint: this.$t('Documents, photos and other folders, by hand or on a schedule'), icon: 'folder-sync-outline', pack: 'mdi', run: () => this.$EventBus.$emit('atrio:open-folder-backups') },
+				{ id: 'whats-new', label: this.$t('What\'s new in Atrio'), hint: this.$t('What changed in this version and the ones before'), icon: 'gift-outline', pack: 'mdi', keywords: 'changelog novità release notes', run: openCurrentNotes },
 				{ id: 'activity', label: this.$t('Activity'), hint: this.$t('Installs, updates, backups and restores'), icon: 'history', pack: 'mdi', run: () => this.$EventBus.$emit('atrio:open-activity') },
 			].map((item) => ({ ...item, group: this.$t('System') }))
 			const apps = this.apps.flatMap((app) => {
