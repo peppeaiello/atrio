@@ -14,6 +14,8 @@ import { backupRun, escapeHtml, setAutoUpdates, setIgnoreUpdates, updateApp } fr
 // The update ring, the same size as the install one
 const PULL_RADIUS = 30
 const PULL_CIRCUMFERENCE = 2 * Math.PI * PULL_RADIUS
+// The last error toast shown by any card, so that one event without an app name shows once
+const shownError = { text: '', at: 0 }
 // Atrio: what the tile says about an app that is not well (see atrio-alerts)
 const UNWELL = {
   'restarting': 'Keeps restarting',
@@ -252,6 +254,24 @@ export default {
     document.removeEventListener('pointerdown', this.onOutsideConfirm, true)
   },
   methods: {
+    // Every card hears the errors of every app: only the one it is about shows it (once, if the event
+    // does not say which app), and stops its spinner. CasaOS's message is plain text, not HTML.
+    showAppError(res) {
+      const name = res.Properties?.['app:name']
+      if (name && name !== this.item.name)
+        return
+      if (name) {
+        this.isRestarting = false
+        this.isStarting = false
+        this.isSaving = false
+      }
+      const message = String(res.Properties?.message || '')
+      if (!message || shownError.text === message && Date.now() - shownError.at < 3000)
+        return
+      shownError.text = message
+      shownError.at = Date.now()
+      this.$buefy.toast.open({ message: escapeHtml(message), duration: 5000, type: 'is-danger' })
+    },
     // Atrio: open the menu where it fits, measured once it is shown: above the button near the
     // bottom of the screen, to its left near the right edge
     fitDropdown() {
@@ -793,12 +813,7 @@ export default {
 
   sockets: {
     'app:start-error': function (res) {
-      // toast info.
-      this.$buefy.toast.open({
-        message: res.Properties.message,
-        duration: 5000,
-        type: 'is-danger',
-      })
+      this.showAppError(res)
     },
     'app:start-end': function (res) {
       if (res.Properties['app:name'] === this.item.name) {
@@ -807,12 +822,7 @@ export default {
       }
     },
     'app:stop-error': function (res) {
-      // toast info.
-      this.$buefy.toast.open({
-        message: res.Properties.message,
-        duration: 5000,
-        type: 'is-danger',
-      })
+      this.showAppError(res)
     },
     'app:stop-end': function (res) {
       if (res.Properties['app:name'] === this.item.name) {
@@ -821,12 +831,7 @@ export default {
       }
     },
     'app:restart-error': function (res) {
-      // toast info.
-      this.$buefy.toast.open({
-        message: res.Properties.message,
-        duration: 5000,
-        type: 'is-danger',
-      })
+      this.showAppError(res)
     },
     'app:restart-end': function (res) {
       if (res.Properties['app:name'] === this.item.name) {
@@ -840,12 +845,7 @@ export default {
       }
     },
     'app:apply-changes-error': function (res) {
-      // toast info.
-      this.$buefy.toast.open({
-        message: res.Properties.message,
-        duration: 5000,
-        type: 'is-danger',
-      })
+      this.showAppError(res)
     },
     'app:apply-changes-end': function (res) {
       if (res.Properties['app:name'] === this.item.name) {

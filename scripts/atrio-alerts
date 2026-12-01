@@ -282,7 +282,8 @@ check_disks() {
 			memory_set "$key" 0
 		fi
 	# The mount point is all that follows the fifth column: a disk's label can have spaces
-	done < <(df -P -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs 2>/dev/null |
+	# A network folder that does not answer would stop every check after this one: 30 seconds at most
+	done < <(timeout 30 df -P -x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs 2>/dev/null |
 		awk 'NR > 1 && $6 !~ "^/(boot|snap)" { mount = $6; for (i = 7; i <= NF; i++) mount = mount " " $i; print $5, mount }')
 }
 
