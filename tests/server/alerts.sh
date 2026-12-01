@@ -57,4 +57,25 @@ for i in $(seq 1 2100); do printf '2026-01-01T00:00:00+00:00\tbackup\tok\tweb\tm
 alerts
 check "a long activity log is shortened" is "$(wc -l < "$log")" 1500
 check "keeping the newest events" has "$log" "manual 2100"
+
+# Two disks whose labels start alike, one full and one not: one alert, with the whole name
+mkdir -p "$SB/bin"
+cat > "$SB/bin/df" <<'DF'
+#!/bin/sh
+echo "Filesystem 1024-blocks Used Available Capacity Mounted on"
+echo "/dev/sda1 100 95 5 95% /media/My Passport"
+echo "/dev/sdb1 100 10 90 10% /media/My Book"
+DF
+chmod 755 "$SB/bin/df"
+printf 'ENABLED=1\nSERVICE=ntfy\nURL=https://ntfy.example\nTOPIC=t\nHEALTH=0\nTEMP=0\nAPPS=0\nAPP_UPDATES=0\nUPDATES=0\nAPP_DOWN=0\n' > "$ATRIO_STATE/alerts.conf"
+: > "$FAKE_DOCKER/sent.log"
+PATH="$SB/bin:$PATH" alerts
+PATH="$SB/bin:$PATH" alerts
+check "a full disk with spaces in its name is named in full" has "$FAKE_DOCKER/sent.log" "/media/My Passport is 95% full"
+check "and said once" is "$(grep -c "is 95% full" "$FAKE_DOCKER/sent.log")" 1
+check "ntfy gets the text as it is, never read from a file" has "$FAKE_DOCKER/sent.log" "--data-raw /media/My Passport"
+printf 'ENABLED=1\nSERVICE=gotify\nURL=https://gotify.example\nTOKEN=abc\n' > "$ATRIO_STATE/alerts.conf"
+touch "$ATRIO_STATE/alerts-test"
+alerts --test
+check "gotify gets it as plain text too" has "$FAKE_DOCKER/sent.log" "--form-string message="
 finish

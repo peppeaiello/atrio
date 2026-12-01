@@ -72,6 +72,19 @@ check "an app's updates can be ignored" has "$ATRIO_STATE/updates.json" '"ignore
 request ACTION=ignore-updates APP=web IGNORE=0
 check "and shown again" has "$ATRIO_STATE/updates.json" '"ignored":[]'
 
+# Tags with capitals, as MinIO's, are checked and taken like any other
+capitals=nginx:RELEASE.2025-01-01T00-00-00Z
+docker_state "state['registry']['$capitals'] = {'id': 'sha256:abcd', 'digest': '$new'}"
+request ACTION=update-app APP=web "SET_IMAGE=web=$capitals"
+check "a tag with capitals is installed" has "$ATRIO_APPS/web/docker-compose.yml" "        image: $capitals"
+docker_state "state['remote']['registry-1.docker.io/library/$capitals'] = 'sha256:' + '5' * 64"
+bash "$SCRIPTS/atrio-backup" --check-updates
+check "and checked for a newer image" has "$ATRIO_STATE/updates.json" '"web":{"state":"update"'
+before=$(count_backups web)
+request ACTION=update-app APP=web 'SET_IMAGE=web=nginx:$TAG'
+check "a version that cannot be read is said, not left out" is "$MESSAGE" "The App Store's version does not match this app, it was not changed"
+check "with nothing done" is "$(count_backups web)" "$before"
+
 # Images that cannot be checked: built on the server, or pinned to a digest
 add_app local local-build:latest sha256:9999
 bash "$SCRIPTS/atrio-backup" --check-updates

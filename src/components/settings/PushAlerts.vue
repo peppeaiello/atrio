@@ -123,6 +123,15 @@ export default {
 			return ''
 		},
 	},
+	watch: {
+		// Changed after saving: the button says "Save" again, not "Saved"
+		conf: {
+			deep: true,
+			handler() {
+				this.saved = false
+			},
+		},
+	},
 	mounted() {
 		this.load()
 		this.loadApps()

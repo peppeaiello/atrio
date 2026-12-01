@@ -62,6 +62,8 @@ JOB="" MODE="" FOLDER_PATH="" RESTORE_TMP=""
 OP=""
 # "service=image" for an update to the App Store's version, and set while going back after one
 NEW_IMAGES=()
+# Set when one of them could not be read: the update then does not happen, instead of leaving it out
+BAD_IMAGE=0
 ROLLBACK=0
 # The folder new backups go to; DEST can be an older one for a restore or a delete
 CONF_DEST="$DEFAULT_DEST"
@@ -230,7 +232,8 @@ read_request() {
 			AUTO) [[ "$value" =~ ^[01]$ ]] && AUTO="$value" ;;
 			DEVICE) [[ "$value" =~ ^/dev/[A-Za-z0-9/_-]+$ ]] && DEVICE="$value" ;;
 			KIND) [[ "$value" =~ ^(short|long)$ ]] && KIND="$value" ;;
-			SET_IMAGE) [[ "$value" =~ ^[A-Za-z0-9._-]+=[a-z0-9][a-z0-9._/:@-]*$ ]] && NEW_IMAGES+=("$value") ;;
+			# Tags can have capitals (MinIO's "RELEASE.2025-…Z")
+			SET_IMAGE) if [[ "$value" =~ ^[A-Za-z0-9._-]+=[a-z0-9][A-Za-z0-9._/:@-]*$ ]]; then NEW_IMAGES+=("$value"); else BAD_IMAGE=1; fi ;;
 			OP) [[ "$value" =~ ^(status|install|up|login|down|logout)$ ]] && OP="$value" ;;
 			JOB) [[ "$value" =~ ^[a-f0-9]{12}$ ]] && JOB="$value" ;;
 			MODE) [[ "$value" =~ ^(copy|replace)$ ]] && MODE="$value" ;;
@@ -289,8 +292,12 @@ known_folders() {
 
 remember_folder() {
 	[ "$1" = "$DEFAULT_DEST" ] && return 0
-	printf '%s\t%s\n' "$1" "$2" >> "$KNOWN"
-	awk -F'\t' '!seen[$1]++' "$KNOWN" > "$KNOWN.tmp" && mv "$KNOWN.tmp" "$KNOWN"
+	# The disk it is on now takes the place of the one noted before: the same folder can be chosen
+	# again once a disk is mounted there, or mounted somewhere else
+	{
+		[ -f "$KNOWN" ] && FOLDER="$1" awk -F'\t' '$1 != ENVIRON["FOLDER"]' "$KNOWN"
+		printf '%s\t%s\n' "$1" "$2"
+	} > "$KNOWN.tmp" && mv "$KNOWN.tmp" "$KNOWN"
 }
 
 # A restore or a delete works where that backup is, and so does the copy saved before a restore
@@ -641,14 +648,20 @@ cache_file() {
 	printf '%s/%s/%s' "$CACHE" "$APP" "$(printf '%s' "$1" | md5sum | cut -d' ' -f1)"
 }
 
+# Whether this .info file has the name Atrio gives its backups
+listed_id() {
+	[[ "$(basename "$1" .info)" =~ ^[0-9]{8}-[0-9]{6}(-[0-9]+)?$ ]]
+}
+
 # One line per backup in DEST: "id<tab>the rest of its json"
 list_folder() {
 	local info path inner
 	while IFS= read -r info; do
-		[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] || continue
+		[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
+		# Others can write in a backup folder on a share or a cloud: nothing from it goes in as it is
 		printf '%s\t"time":"%s","reason":"%s","size":%s,"bytes":%s,"images":"%s","folders":[' \
-			"$(basename "${info%.info}")" "$(info_value "$info" TIME)" "$(info_value "$info" REASON)" \
-			"$(stat -c %s "${info%.info}.tar.gz")" "$(info_value "$info" BYTES)" "$(json "$(info_value "$info" IMAGES)")"
+			"$(basename "${info%.info}")" "$(json "$(info_value "$info" TIME)")" "$(json "$(info_value "$info" REASON)")" \
+			"$(stat -c %s "${info%.info}.tar.gz")" "$(info_value "$info" BYTES | tr -cd '0-9' | grep . || echo 0)" "$(json "$(info_value "$info" IMAGES)")"
 		inner=1
 		while IFS= read -r path; do
 			[ "$inner" = 1 ] || printf ','
@@ -1333,7 +1346,7 @@ list_folder_backups() {
 		job=$(basename "$dir")
 		[[ "$job" =~ ^[a-f0-9]{12}$ ]] || continue
 		while IFS= read -r info; do
-			[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] || continue
+			[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
 			folder=$(info_value "$info" FOLDER | tr -d '\000-\037')
 			printf '%s\t%s\t%s\t"time":"%s","reason":"%s","size":%s,"bytes":%s}\n' "$job" "$(basename "${info%.info}")" "$folder" \
 				"$(json "$(info_value "$info" TIME)")" "$(json "$(info_value "$info" REASON)")" "$(stat -c %s "${info%.info}.tar.gz")" \
@@ -1970,7 +1983,7 @@ ACCEPT="application/vnd.oci.image.index.v1+json,application/vnd.docker.distribut
 # The digest the registry gives for an image reference now, or nothing
 remote_digest() {
 	local ref="$1" last tag first host repo url headers auth realm service scope token code
-	[[ "$ref" =~ ^[a-z0-9][a-z0-9._/:-]*$ ]] || return 1
+	[[ "$ref" =~ ^[a-z0-9][A-Za-z0-9._/:-]*$ ]] || return 1
 	last="${ref##*/}"
 	if [[ "$last" == *:* ]]; then
 		tag="${last##*:}"
@@ -2255,6 +2268,7 @@ do_update_app() {
 	[ -f "$compose_file" ] || fail "Unknown app"
 	REASON=before-update
 	# The App Store's version is checked before anything else happens
+	[ "$BAD_IMAGE" = 0 ] || fail "The App Store's version does not match this app, it was not changed"
 	[ "${#NEW_IMAGES[@]}" -gt 0 ] && set_images "$next"
 	require_dest
 	mapfile -t folders < <(backup_folders)

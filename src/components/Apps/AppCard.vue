@@ -421,6 +421,8 @@ export default {
       this.$openAPI.appManagement.compose.setComposeAppStatus(this.item.name, 'restart').then(() => {
         this.updateState()
       }).catch((err) => {
+        // Refused: no event will come to stop the spinner
+        this.isRestarting = false
         this.$buefy.toast.open({
           message: err.response?.data?.data || err.response?.data?.message,
           type: 'is-danger',
@@ -473,8 +475,9 @@ export default {
             this.$EventBus.$emit(events.UPDATE_SYNC_STATUS)
           }
         }).catch((err) => {
+          this.isUninstalling = false
           this.$buefy.toast.open({
-            message: err.response?.data?.data,
+            message: err.response?.data?.data || err.response?.data?.message,
             type: 'is-danger',
             position: 'is-top',
             duration: 5000,
@@ -488,8 +491,9 @@ export default {
             this.$EventBus.$emit(events.UPDATE_SYNC_STATUS)
           }
         }).catch((err) => {
+          this.isUninstalling = false
           this.$buefy.toast.open({
-            message: err.response?.data?.data,
+            message: err.response?.data?.data || err.response?.data?.message,
             type: 'is-danger',
             position: 'is-top',
             duration: 5000,
@@ -602,6 +606,7 @@ export default {
         this.updateState()
         item.status = status
       }).catch((err) => {
+        this.isStarting = false
         this.$buefy.dialog.alert({
           title: 'Error',
           message: err.response?.data?.data || err.response?.data?.message,
