@@ -9,7 +9,9 @@ import { mixin } from '@/mixins/mixin'
 import Sparkline from '@/components/widgets/Sparkline.vue'
 import TerminalCard from '@/components/logsAndTerminal/TerminalCard.vue'
 import AppBackups from '@/components/home/AppBackups.vue'
+import HistoryStrips from '@/components/home/HistoryStrips.vue'
 import { escapeHtml, updateApp } from '@/plugins/appBackup'
+import { loadAppHistory } from '@/plugins/history'
 
 const POLL_MS = 3000
 const HISTORY = 40
@@ -39,7 +41,7 @@ function memoryBytes(item) {
 export default {
 	name: 'AppDetailsPanel',
 	compatConfig: { MODE: 3 },
-	components: { AppBackups, Sparkline, TerminalCard },
+	components: { AppBackups, HistoryStrips, Sparkline, TerminalCard },
 	mixins: [mixin, business_ShowNewAppTag, business_OpenThirdApp],
 	data() {
 		return {
@@ -50,6 +52,10 @@ export default {
 			logs: '',
 			cpuHistory: [],
 			memHistory: [],
+			// The last 24 hours, kept by the server
+			dayHistory: null,
+			// Processor threads of the server, from the usage of its containers
+			threads: 0,
 			busy: '',
 			historySize: HISTORY,
 			tab: 'overview',
@@ -85,6 +91,25 @@ export default {
 		},
 		cpu() {
 			return this.cpuHistory[this.cpuHistory.length - 1] ?? 0
+		},
+		dayRows() {
+			if (!this.dayHistory?.times.length) return []
+			const rows = [{
+				label: this.$t('Memory'),
+				values: this.dayHistory.memory,
+				format: (value) => this.renderSize(value * 1048576),
+				color: '#818CF8',
+			}]
+			// The server keeps % of one core; shown as % of the whole processor, like the number above
+			if (this.threads) {
+				rows.unshift({
+					label: 'CPU',
+					values: this.dayHistory.cpu.map((value) => value === null ? null : value / this.threads),
+					format: (value) => `${Math.round(value * 10) / 10}%`,
+					color: '#22D3EE',
+				})
+			}
+			return rows
 		},
 		tabs() {
 			return [
@@ -166,6 +191,8 @@ export default {
 			this.logs = ''
 			this.cpuHistory = []
 			this.memHistory = []
+			this.dayHistory = null
+			this.loadDayHistory()
 			this.refresh()
 			this.stopPolling()
 			this.timer = setInterval(this.poll, POLL_MS)
@@ -226,6 +253,11 @@ export default {
 				console.error(e)
 			}
 		},
+		async loadDayHistory() {
+			const name = this.app?.name
+			const history = await loadAppHistory(name)
+			if (name === this.app?.name) this.dayHistory = history
+		},
 		async loadUsage() {
 			const app = this.app?.name
 			const names = new Set(this.containers.map((c) => c.Name))
@@ -233,6 +265,7 @@ export default {
 			try {
 				const res = await this.$api.container.getHardwareUsage()
 				if (app !== this.app?.name) return
+				this.threads = Math.max(this.threads, ...(res.data.data || []).map((item) => item.data?.cpu_stats?.online_cpus || 0))
 				const mine = (res.data.data || []).filter((item) => names.has(item.title))
 				this.push(this.cpuHistory, mine.reduce((sum, item) => sum + cpuPercent(item), 0))
 				this.push(this.memHistory, mine.reduce((sum, item) => sum + memoryBytes(item), 0))
@@ -381,6 +414,12 @@ export default {
 							<dd class="is-mono">{{ image }}</dd>
 						</template>
 					</dl>
+
+					<!-- Nothing without the server's history (service not installed, or no sample yet) -->
+					<section v-if="dayRows.length" class="atrio-sheet-day">
+						<h3>{{ $t('Last 24 hours') }}</h3>
+						<HistoryStrips :rows="dayRows" :times="dayHistory.times" />
+					</section>
 
 					<section class="atrio-sheet-logs">
 						<div class="atrio-sheet-logs-head">
@@ -627,6 +666,17 @@ export default {
 	.is-mono {
 		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 		font-size: 0.8125rem;
+	}
+}
+
+.atrio-sheet-day {
+	h3 {
+		font-size: 0.875rem;
+		font-weight: 700;
+	}
+
+	.atrio-strips {
+		margin-bottom: 0;
 	}
 }
 

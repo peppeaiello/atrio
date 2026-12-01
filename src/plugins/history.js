@@ -1,6 +1,7 @@
 // The history the server keeps for the charts (atrio-alerts, every 5 minutes): read, cut to a range,
 // averaged into buckets for the week, with gaps where the server was off.
 import api from '@/service/api.js'
+import { appSeries } from './appHistory.js'
 
 const STATE = '/var/lib/casaos/atrio'
 // Columns of history.tsv: time cpu‰ memory‰ load download upload cpu°C disk°C
@@ -116,6 +117,12 @@ export async function loadAppUsage() {
 	return rows.filter((row) => Number(row[0]) === last && row[1] && !row[1].startsWith('svc:'))
 		.map(([, app, cpu, memory]) => ({ app, cpu: Number(cpu) || 0, memory: Number(memory) || 0 }))
 		.sort((a, b) => b.memory - a.memory)
+}
+
+/** One app over the last 24 hours (see appSeries), null when the server keeps no history. */
+export async function loadAppHistory(app) {
+	const text = await read(`${STATE}/history-apps.tsv`)
+	return text === null ? null : appSeries(text, app)
 }
 
 /**
