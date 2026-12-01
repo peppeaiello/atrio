@@ -896,6 +896,11 @@ export default {
     leaveCompose() {
       if (!this.composeMode)
         return
+      // An empty file has nothing to bring back: the form stays as it was
+      if (!this.composeText.trim()) {
+        this.composeMode = false
+        return
+      }
       if (!composeIsValid(this.composeText)) {
         this.$buefy.toast.open({ message: this.$t('Fix the errors in the compose file first'), type: 'is-danger' })
         return

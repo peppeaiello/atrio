@@ -27,6 +27,7 @@ What changes in each Atrio release. The section for a version is also the text o
 - An error starting, stopping or restarting an app showed on every tile and left the spinner turning: it shows
   once now, on that app's tile.
 - The Save button of push alerts stayed on "Saved" after a change.
+- An empty Compose file view could not be left: switching back to the form said to fix its errors first.
 - An Atrio update that failed in some steps left the progress on "running" for good: it says that it failed now.
 - A power cut at the moment an update swaps the web UI left it aside: the updater and the install command put it
   back.
