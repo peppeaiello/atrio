@@ -4,10 +4,33 @@ What changes in each Atrio release. The section for a version is also the text o
 
 ## Unreleased
 
+**New**
+
+- **What's new**: after an update, Atrio shows once what changed since the version you last saw. Settings → Updates
+  shows the notes of a newer release before you install it, and they can be opened again from the settings or the
+  command palette. The Ko-fi note moves into this window.
+- App details show the app's CPU and memory over the last 24 hours.
+
 **Changed**
 
 - On a machine without CasaOS, the install command now says plainly that Atrio needs CasaOS and cannot work
   without it, and how to install CasaOS first. The README says so too.
+
+**Fixed**
+
+- Text in the backup lists of a shared backup folder could put HTML in the Restore and Delete windows: it shows as
+  plain text now.
+- App Store versions with capitals in their tag (MinIO, for example) were skipped, and the app said it was up to date.
+- A backup folder chosen again after its disk was mounted elsewhere still pointed at the old disk.
+- Disks with spaces in their name ("My Passport") had their name cut and sent the disk full alert every 5 minutes.
+- Gotify alerts were cut at a `;`, and an alert starting with `@` was read as a file.
+- An error starting, stopping or restarting an app showed on every tile and left the spinner turning: it shows
+  once now, on that app's tile.
+- The Save button of push alerts stayed on "Saved" after a change.
+- An Atrio update that failed in some steps left the progress on "running" for good: it says that it failed now.
+- A power cut at the moment an update swaps the web UI left it aside: the updater and the install command put it
+  back.
+- A network folder that does not answer could stop every push alert check: the disk check gives up after 30 seconds.
 
 ## 0.1.32 — 2026-11-27
 
