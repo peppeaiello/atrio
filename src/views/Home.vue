@@ -10,8 +10,9 @@ import AppDetailsPanel from '@/components/home/AppDetailsPanel.vue'
 import HardwarePanel from '@/components/home/HardwarePanel.vue'
 import NetworkPanel from '@/components/home/NetworkPanel.vue'
 import FolderBackups from '@/components/home/FolderBackups.vue'
-import { maybeAskSupport } from '@/plugins/supportNote'
 import TailscalePanel from '@/components/home/TailscalePanel.vue'
+import WhatsNew from '@/components/home/WhatsNew.vue'
+import { maybeShowWhatsNew } from '@/plugins/whatsNew'
 import AtrioUpdateScreen from '@/components/settings/AtrioUpdateScreen.vue'
 import NotificationCenter from '@/components/home/NotificationCenter.vue'
 import FilePanel from '@/components/files/FileManager.vue'
@@ -36,6 +37,7 @@ export default {
     NetworkPanel,
     FolderBackups,
     TailscalePanel,
+    WhatsNew,
     AtrioUpdateScreen,
     NotificationCenter,
   },
@@ -101,8 +103,8 @@ export default {
     this.$EventBus.$on('atrio:apps-summary', this.setAppsSummary)
     window.addEventListener('resize', this.onResize)
     this.onResize()
-    // After an update of Atrio, once: a word about Ko-fi, a few seconds after the page is ready
-    this.supportTimer = setTimeout(() => maybeAskSupport(this), 4000)
+    // After an update of Atrio, once for each account: what changed, a moment after the page is ready
+    this.whatsNewTimer = setTimeout(maybeShowWhatsNew, 1500)
     if (localStorage.getItem('is_update') === 'true') {
       this.showUpdateCompleteModal()
       localStorage.removeItem('is_update')
@@ -119,7 +121,7 @@ export default {
   },
   beforeUnmount() {
     clearTimeout(this.hardwareRetry)
-    clearTimeout(this.supportTimer)
+    clearTimeout(this.whatsNewTimer)
     clearInterval(this.clockTimer)
     this.$EventBus.$off('atrio:apps-summary', this.setAppsSummary)
     window.removeEventListener('resize', this.onResize)
@@ -393,6 +395,7 @@ export default {
     <NetworkPanel />
     <FolderBackups />
     <TailscalePanel />
+    <WhatsNew />
     <AtrioUpdateScreen />
     <NotificationCenter />
 

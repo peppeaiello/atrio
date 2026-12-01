@@ -1237,10 +1237,19 @@
   "View": "View",
   "Form": "Form",
   "Compose file": "Compose file",
-  "Atrio is now on version {version}. It is free and made by one person: if it is useful to you, you can support it on Ko-fi.": "Atrio is now on version {version}. It is free and made by one person: if it is useful to you, you can support it on Ko-fi.",
-  "Support on Ko-fi": "Support on Ko-fi",
   "Atrio is free and made by one person. If you find it useful, you can support it on Ko-fi.": "Atrio is free and made by one person. If you find it useful, you can support it on Ko-fi.",
   "Greeting text": "Custom greeting",
   "Greeting text hint": "Leave empty for the time-based greeting. Use {name} for the username.",
-  "Greeting text placeholder": "e.g. Welcome home, {name}!"
+  "Greeting text placeholder": "e.g. Welcome home, {name}!",
+  "What's new in Atrio": "What's new in Atrio",
+  "What's new": "What's new",
+  "What's new in this version": "What's new in this version",
+  "What changed in this version and the ones before": "What changed in this version and the ones before",
+  "Atrio has been updated to version {version}": "Atrio has been updated to version {version}",
+  "You are on version {version}": "You are on version {version}",
+  "Not released yet": "Not released yet",
+  "The notes could not be loaded from GitHub.": "The notes could not be loaded from GitHub.",
+  "Read them on GitHub": "Read them on GitHub",
+  "There are no notes for this version.": "There are no notes for this version.",
+  "opens in a new tab": "opens in a new tab"
 }

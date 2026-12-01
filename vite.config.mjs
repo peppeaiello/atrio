@@ -3,9 +3,11 @@ import { fileURLToPath, URL } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, loadEnv } from 'vite'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
+import { parseChangelog } from './src/plugins/changelog.js'
 
 const src = fileURLToPath(new URL('./src', import.meta.url))
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
+const changelog = readFileSync(new URL('./CHANGELOG.md', import.meta.url), 'utf8')
 
 // atrio-version.json next to index.html tells the updater which version is installed
 const versionFile = {
@@ -45,6 +47,8 @@ export default defineConfig(({ mode }) => {
 				BASE_URL: '/',
 			}),
 			__ATRIO_VERSION__: JSON.stringify(version),
+			// The newest sections of CHANGELOG.md for the "What's new" window; "Unreleased" only in development
+			__ATRIO_CHANGELOG__: JSON.stringify(parseChangelog(changelog, { limit: 10, unreleased: mode === 'dev' })),
 		},
 		css: {
 			preprocessorOptions: {
