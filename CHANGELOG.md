@@ -2,6 +2,13 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**Fixed**
+
+- On a phone, jumping to a section of an app's settings (for example Advanced) no longer pushes the panel's header,
+  with its close button, off the screen.
+
 ## 0.1.33 — 2026-12-01
 
 **New**

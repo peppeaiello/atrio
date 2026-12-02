@@ -276,7 +276,14 @@ export default {
       const el = Array.isArray(ref) ? ref[0] : ref
       if (!el) return
       if (el.tagName === 'DETAILS') el.open = true
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      // Only the form scrolls: scrollIntoView would also move the panel and the page, and on a
+      // phone that pushes the panel's header, with its close button, off the screen
+      let box = el.parentElement
+      while (box && !/auto|scroll|overlay/.test(getComputedStyle(box).overflowY)) box = box.parentElement
+      if (!box) return
+      const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - margin
+      box.scrollTo({ top, behavior: 'smooth' })
     },
     ice_i18n,
     // ****** migration !!! start !!!
