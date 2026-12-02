@@ -269,6 +269,10 @@ export default {
       this.closeSettings(false)
       this.$EventBus.$emit('atrio:open-activity')
     },
+    openBackupCenter() {
+      this.closeSettings(false)
+      this.$EventBus.$emit('atrio:open-backup-center')
+    },
     openFolderBackups() {
       this.closeSettings(false)
       this.$EventBus.$emit('atrio:open-folder-backups')
@@ -796,6 +800,16 @@ export default {
                   <b-icon icon="chip" pack="mdi" size="is-20" />
                   <span class="atrio-setting-label">{{ $t('Hardware details') }}</span>
                   <button class="atrio-button is-small" type="button" @click="openHardware">
+                    {{ $t('Open') }}
+                  </button>
+                </div>
+                <div class="atrio-setting-row">
+                  <b-icon icon="shield-check-outline" pack="mdi" size="is-20" />
+                  <span class="atrio-setting-label">
+                    {{ $t('Backup center') }}
+                    <small class="atrio-setting-note">{{ $t('Every app and folder, what is protected and the space the backups use') }}</small>
+                  </span>
+                  <button class="atrio-button is-small" type="button" @click="openBackupCenter">
                     {{ $t('Open') }}
                   </button>
                 </div>

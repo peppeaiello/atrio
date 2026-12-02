@@ -178,10 +178,11 @@ export default {
 		this.stopPolling()
 	},
 	methods: {
-		show(app) {
+		// `tab`: one of TABS to open on, like 'backup' from the backup center
+		show(app, tab) {
 			if (!this.open) this.returnFocus = document.activeElement
 			this.app = app
-			this.tab = 'overview'
+			this.tab = TABS.includes(tab) && tab !== 'terminal' ? tab : 'overview'
 			this.compose = null
 			this.logFilter = ''
 			this.follow = true

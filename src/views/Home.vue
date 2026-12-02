@@ -10,6 +10,7 @@ import AppDetailsPanel from '@/components/home/AppDetailsPanel.vue'
 import HardwarePanel from '@/components/home/HardwarePanel.vue'
 import NetworkPanel from '@/components/home/NetworkPanel.vue'
 import FolderBackups from '@/components/home/FolderBackups.vue'
+import BackupCenter from '@/components/home/BackupCenter.vue'
 import TailscalePanel from '@/components/home/TailscalePanel.vue'
 import WhatsNew from '@/components/home/WhatsNew.vue'
 import { maybeShowWhatsNew } from '@/plugins/whatsNew'
@@ -36,6 +37,7 @@ export default {
     HardwarePanel,
     NetworkPanel,
     FolderBackups,
+    BackupCenter,
     TailscalePanel,
     WhatsNew,
     AtrioUpdateScreen,
@@ -394,6 +396,7 @@ export default {
     <HardwarePanel />
     <NetworkPanel />
     <FolderBackups />
+    <BackupCenter />
     <TailscalePanel />
     <WhatsNew />
     <AtrioUpdateScreen />

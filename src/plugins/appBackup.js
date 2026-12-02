@@ -3,7 +3,7 @@
 // (installed by scripts/install.sh) reports its progress in a status file.
 import { reactive } from 'vue'
 import api from '@/service/api.js'
-import { findDowngrade } from '@/plugins/appVersions'
+import { findDowngrade, tagOf, updateNotice } from '@/plugins/appVersions'
 
 const STATE = '/var/lib/casaos/atrio'
 const REQUEST = `${STATE}/backup-request`
@@ -108,6 +108,23 @@ export const backupApp = (app, folders, reason = 'manual') => run({ ACTION: 'bac
 export const restoreApp = (app, id, from) => run({ ACTION: 'restore', APP: app, ID: id, ...(from ? { FROM: from } : {}) })
 export const deleteBackup = (app, id, from) => run({ ACTION: 'delete', APP: app, ID: id, ...(from ? { FROM: from } : {}) })
 export const forgetFolder = (app, from) => run({ ACTION: 'forget', APP: app, FROM: from })
+
+// --- Backup checks: each backup read from end to end, by hand or weekly at night -------------------
+
+/** The last check of every backup by key ("app/id", "@folders/job/id"): { time, result, why }; {} before the first. */
+export async function loadChecks() {
+	return (await readJson(`${STATE}/backup-checks.json`))?.checks || {}
+}
+/** Checks one backup (`id`), or every backup of the app; `from` is the folder that holds it. */
+export const verifyBackups = (app, id, from) => run({ ACTION: 'verify', APP: app, ...(id ? { ID: id } : {}), ...(from ? { FROM: from } : {}) })
+/** The same for the backups of one folder (`job`). */
+export const verifyFolderBackups = (job, id, from) => run({ ACTION: 'verify', APP: 'atrio', JOB: job, ...(id ? { ID: id } : {}), ...(from ? { FROM: from } : {}) })
+/** 'damaged' if any of the keys is, else 'unreachable' if any is, else 'ok'. */
+export function checkVerdict(checks, keys) {
+	const results = keys.map((key) => checks[key]?.result)
+	return results.includes('damaged') ? 'damaged' : results.includes('unreachable') ? 'unreachable' : 'ok'
+}
+
 // Automatic backups: `every` is 'off', 'daily' or 'weekly'; `day` 1 (Monday) to 7; they save `folders`
 export const saveSchedule = (app, { every, time, day, keep }, folders) =>
 	run({ ACTION: 'schedule', APP: app, EVERY: every, TIME: time, DAY: day, KEEP: keep, FOLDER: folders || [] })
@@ -138,6 +155,24 @@ export async function restoreFolder(job, id, mode, from) {
 }
 export const deleteFolderBackup = (job, id, from) => run({ ACTION: 'folder-delete', APP: 'atrio', JOB: job, ID: id, ...(from ? { FROM: from } : {}) })
 export const forgetBackupFolder = (from) => run({ ACTION: 'forget', APP: 'atrio', FROM: from })
+
+// --- Backup center: every app and folder with its backups, schedule and space ------------------------
+
+/** The apps as the server listed them last time: { time, dest, connected, free, apps: [{ app, count, bytes, last_time, schedule }] } | null */
+export function loadOverview() {
+	return readJson(`${STATE}/backup-overview.json`)
+}
+
+/** Reads the apps, and measures the folders again; resolves with both lists. */
+export async function scanOverview() {
+	await run({ ACTION: 'overview', APP: 'atrio' })
+	return { overview: await loadOverview(), folders: await loadFolderIndex() }
+}
+
+/** What the service is doing now, also when it is a scheduled backup: { state, action, app, step } | null */
+export function loadStatus() {
+	return readJson(STATUS)
+}
 
 // --- Settings file: everything needed to set Atrio up again on a new machine ---------------------
 
@@ -373,7 +408,11 @@ const ROLLED_BACK = 'The new version did not start, so the app went back to how 
 // them, recreates the app and checks it; if it does not come up, it goes back to the backup on its own.
 // Rejects with 'Unknown request' when the service on the server is older than this.
 async function updateOnServer(vm, name, title, quiet, images = []) {
-	if (!quiet) vm.$buefy.toast.open({ message: vm.$t('Saving a backup of {title}, then updating it…', { title: escapeHtml(title) }), type: 'is-info', duration: 5000 })
+	if (!quiet) {
+		const url = images.notices?.find(notice => notice.url)?.url
+		const notes = url ? ` ${vm.$t('<a href="{url}" target="_blank" rel="noopener noreferrer">Release notes</a>', { url: escapeHtml(url) })}` : ''
+		vm.$buefy.toast.open({ message: vm.$t('Saving a backup of {title}, then updating it…', { title: escapeHtml(title) }) + notes, type: 'is-info', duration: url ? 9000 : 5000 })
+	}
 	try {
 		await run({ ACTION: 'update-app', APP: name, SET_IMAGE: images })
 		if (!quiet) vm.$buefy.toast.open({ message: vm.$t('{title} is updated', { title: escapeHtml(title) }), type: 'is-success' })
@@ -395,24 +434,54 @@ async function updateOnServer(vm, name, title, quiet, images = []) {
 }
 
 // The App Store's image for each service whose image it changes, as "service=image". Like CasaOS, a
-// service on "latest" keeps its image. Null when the App Store's version cannot be read.
+// service on "latest" keeps its image. Null when the App Store's version cannot be read; otherwise the
+// images and, for the notice before the update, the tags that change (with the project's source address,
+// which the server read from the image the app runs, in updates.json).
 async function storeImages(openAPI, name) {
 	try {
 		const { appStore, compose } = openAPI.appManagement
 		const mine = (await compose.myComposeApp(name)).data.data
 		const storeId = mine.store_info?.store_app_id || name
 		const store = (await appStore.composeApp(storeId)).data.data?.compose?.services || {}
+		const known = (await loadDigestUpdates())[name]?.services || []
 		const images = []
+		const notices = []
 		for (const [service, { image }] of Object.entries(mine.compose?.services || {})) {
 			const next = store[service]?.image
 			if (!next || !image || next === image || /:latest(@|$)/.test(image) || !/:/.test(image.split('/').pop())) continue
 			images.push(`${service}=${next}`)
+			notices.push(updateNotice(tagOf(image), tagOf(next), known.find(item => item.service === service)?.source))
 		}
+		images.notices = notices
 		return images
 	}
 	catch (e) {
 		return null
 	}
+}
+
+// Before the App Store's version is installed: a new major version asks first (nothing in bulk, where
+// nobody can answer), the notes link goes in the message when there is one. Resolves true to go on.
+async function confirmNotice(vm, title, notices, quiet) {
+	const major = notices.find(notice => notice.major)
+	if (!major) return true
+	if (quiet) return false
+	const link = major.url
+		? vm.$t('<a href="{url}" target="_blank" rel="noopener noreferrer">Read the release notes</a>', { url: escapeHtml(major.url) })
+		: ''
+	return new Promise((resolve) => {
+		vm.$buefy.dialog.confirm({
+			title: vm.$t('New major version'),
+			message: vm.$t('{title} would go from {from} to {to}, a new major version. It may change how the app works or convert its data in a way that cannot be undone, so read the release notes before updating. {link}', {
+				title: escapeHtml(title), from: escapeHtml(major.from), to: escapeHtml(major.to), link,
+			}),
+			type: 'is-warning',
+			confirmText: vm.$t('Update'),
+			cancelText: vm.$t('Cancel'),
+			onConfirm: () => resolve(true),
+			onCancel: () => resolve(false),
+		})
+	})
 }
 
 /**
@@ -519,6 +588,7 @@ export async function updateApp(vm, name, title, { quiet = false } = {}) {
 	if (hasUpdate && await backupsInstalled()) {
 		const images = await storeImages(vm.$openAPI, name)
 		if (images?.length) {
+			if (!await confirmNotice(vm, title, images.notices, quiet)) return quiet ? 'confirm' : 'kept'
 			try {
 				return await updateOnServer(vm, name, title, quiet, images)
 			}

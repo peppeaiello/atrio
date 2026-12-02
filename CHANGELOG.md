@@ -4,6 +4,15 @@ What changes in each Atrio release. The section for a version is also the text o
 
 ## Unreleased
 
+**New**
+
+- **Backup center**: one page with every app and folder, whether a schedule protects it, its last backup and the
+  space the backups use. Each row opens its backups. In Settings → System and the command palette.
+- **Backup checks**: once a week at night, or with the Check button, every backup is read and decrypted without
+  unpacking it. A damaged backup sends one push alert.
+- Before an app moves to a new major version, Atrio asks first and links its release notes when the image says
+  where they are. The nightly automatic update leaves such an update to you and sends a push alert.
+
 **Fixed**
 
 - On a phone, jumping to a section of an app's settings (for example Advanced) no longer pushes the panel's header,
