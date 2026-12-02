@@ -7,7 +7,7 @@ import { copyText } from '@/plugins/copyText'
 import { renderSize } from '@/mixins/file_utils'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
-import { addFolder, backupFolder, backupRun, backupsInstalled, deleteFolderBackup, escapeHtml, forgetBackupFolder, loadFolderIndex, removeFolder, restoreFolder, saveDestination, saveFolderPlan, scanFolders } from '@/plugins/appBackup'
+import { addFolder, backupFolder, backupRun, backupsInstalled, checkVerdict, deleteFolderBackup, escapeHtml, forgetBackupFolder, loadChecks, loadFolderIndex, removeFolder, restoreFolder, saveDestination, saveFolderPlan, scanFolders, verifyFolderBackups } from '@/plugins/appBackup'
 
 const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const STEPS = {
@@ -19,6 +19,7 @@ const STEPS = {
 	downloading: 'Getting the backup from its folder…',
 	restoring: 'Putting the files back…',
 	waiting: 'Waiting for an automatic backup to finish…',
+	verifying: 'Checking the backups…',
 }
 const NEW_PLAN = { every: 'daily', time: '03:00', day: 1, keep: 7 }
 const NO_PLAN = { every: 'off', time: '03:00', day: 1, keep: 7 }
@@ -32,6 +33,8 @@ export default {
 			open: false,
 			installed: null,
 			index: null,
+			// The last check of each backup, by "@folders/job/id"
+			checks: {},
 			error: '',
 			// The folder whose backups and schedule are shown
 			expanded: '',
@@ -66,7 +69,7 @@ export default {
 			return Boolean(this.run.app)
 		},
 		mine() {
-			return this.run.app === 'atrio' && /^(folder|folders|destination|forget)/.test(this.run.action)
+			return this.run.app === 'atrio' && /^(folder|folders|destination|forget|verify)/.test(this.run.action)
 		},
 		stepText() {
 			return this.mine ? this.$t(STEPS[this.run.step] || 'Getting ready…') : ''
@@ -109,6 +112,7 @@ export default {
 			if (!this.installed) return
 			// The last known list right away, measured again in the background
 			this.index = await loadFolderIndex()
+			this.checks = await loadChecks()
 			// A folder from Files is taken once the list is known, so that what is typed meanwhile stays
 			let pending = typeof path === 'string' && path ? path : ''
 			if (pending && this.index) {
@@ -148,11 +152,13 @@ export default {
 			try {
 				const result = await work()
 				this.index = await loadFolderIndex()
+				this.checks = await loadChecks()
 				return result ?? true
 			}
 			catch (e) {
 				this.error = this.message(e)
 				this.index = await loadFolderIndex()
+				this.checks = await loadChecks()
 				return false
 			}
 		},
@@ -219,6 +225,27 @@ export default {
 		},
 		key(backup) {
 			return `${backup.dest}/${backup.id}`
+		},
+		checkKey(folder, backup) {
+			return `@folders/${folder.job}/${backup.id}`
+		},
+		// The last check of a backup, as a line under it: when, and what it found
+		checkText(folder, backup) {
+			const check = this.checks[this.checkKey(folder, backup)]
+			if (!check) return ''
+			const time = this.when(check.time)
+			if (check.result === 'damaged') return this.$t('Damaged, checked {time}: {reason}', { time, reason: this.$t(check.why) })
+			if (check.result === 'ok') return this.$t('Checked {time}: fine', { time })
+			return this.$t('Could not be checked on {time}: {reason}', { time, reason: this.$t(check.why) })
+		},
+		async verify(folder) {
+			if (!await this.act(() => verifyFolderBackups(folder.job))) return
+			const verdict = checkVerdict(this.checks, folder.backups.map((backup) => this.checkKey(folder, backup)))
+			this.$buefy.toast.open({
+				message: { ok: this.$t('The backups are fine'), damaged: this.$t('Some backups are damaged: see the list'), unreachable: this.$t('Some backups could not be checked: see the list') }[verdict],
+				type: { ok: 'is-success', damaged: 'is-danger', unreachable: 'is-warning' }[verdict],
+				duration: 6000,
+			})
 		},
 		async restore(folder, backup, mode) {
 			const done = async () => {
@@ -389,6 +416,9 @@ export default {
 									<p v-else class="atrio-backups-note">{{ $t('This folder is no longer backed up. Its backups stay here until you delete them.') }}</p>
 
 									<h4>{{ $t('Saved backups') }}</h4>
+									<div v-if="folder.backups.length" class="atrio-backups-actions">
+										<button :disabled="busy" class="atrio-button is-small" type="button" @click="verify(folder)">{{ $t('Check') }}</button>
+									</div>
 									<p v-if="!folder.backups.length" class="atrio-config-empty">{{ $t('No backups yet') }}</p>
 									<ul v-else class="atrio-backups-list">
 										<li v-for="backup in folder.backups" :key="key(backup)" :class="{ 'is-unavailable': !backup.available }">
@@ -397,6 +427,7 @@ export default {
 													<strong>{{ when(backup.time) }}</strong>
 													<small>{{ [reason(backup), renderSize(backup.size)].filter(Boolean).join(' · ') }}</small>
 													<small v-if="elsewhere(backup)" class="is-mono">{{ $t('In {folder}', { folder: backup.dest }) }}</small>
+													<small v-if="checkText(folder, backup)" :class="{ 'atrio-backups-offline': checks[checkKey(folder, backup)]?.result === 'damaged' }">{{ checkText(folder, backup) }}</small>
 													<small v-if="!backup.available" class="atrio-backups-offline">{{ $t('Not connected: connect it to restore this backup') }}</small>
 												</div>
 												<div v-if="!backup.available" class="atrio-backups-actions">

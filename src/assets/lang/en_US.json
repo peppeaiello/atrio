@@ -1251,5 +1251,21 @@
   "The notes could not be loaded from GitHub.": "The notes could not be loaded from GitHub.",
   "Read them on GitHub": "Read them on GitHub",
   "There are no notes for this version.": "There are no notes for this version.",
-  "opens in a new tab": "opens in a new tab"
+  "opens in a new tab": "opens in a new tab",
+  "Checking the backups…": "Checking the backups…",
+  "Check": "Check",
+  "Damaged, checked {time}: {reason}": "Damaged, checked {time}: {reason}",
+  "Checked {time}: fine": "Checked {time}: fine",
+  "Could not be checked on {time}: {reason}": "Could not be checked on {time}: {reason}",
+  "The backups are fine": "The backups are fine",
+  "Some backups are damaged: see the list": "Some backups are damaged: see the list",
+  "Some backups could not be checked: see the list": "Some backups could not be checked: see the list",
+  "The backup key is missing": "The backup key is missing",
+  "openssl is missing on the server": "openssl is missing on the server",
+  "The backup could not be read": "The backup could not be read",
+  "Changed after it was made, or made on another server": "Changed after it was made, or made on another server",
+  "The archive is incomplete or damaged": "The archive is incomplete or damaged",
+  "The archive cannot be decrypted and read to the end": "The archive cannot be decrypted and read to the end",
+  "This backup was made by a newer Atrio": "This backup was made by a newer Atrio",
+  "The backup folder is not connected": "The backup folder is not connected"
 }

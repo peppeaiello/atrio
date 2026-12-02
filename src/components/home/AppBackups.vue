@@ -4,7 +4,7 @@
 import { copyText } from '@/plugins/copyText'
 import { renderSize } from '@/mixins/file_utils'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
-import { backupApp, backupKey, backupRun, backupsInstalled, deleteBackup, escapeHtml, forgetFolder, loadIndex, restoreApp, saveDestination, saveSchedule, scanApp } from '@/plugins/appBackup'
+import { backupApp, backupKey, backupRun, backupsInstalled, checkVerdict, deleteBackup, escapeHtml, forgetFolder, loadChecks, loadIndex, restoreApp, saveDestination, saveSchedule, scanApp, verifyBackups } from '@/plugins/appBackup'
 
 const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const STEPS = {
@@ -19,6 +19,7 @@ const STEPS = {
 	restoring: 'Putting the files back…',
 	starting: 'Starting the app…',
 	waiting: 'Waiting for an automatic backup to finish…',
+	verifying: 'Checking the backups…',
 	pulling: 'Downloading the new version…',
 	recreating: 'Starting the new version…',
 }
@@ -37,6 +38,8 @@ export default {
 		return {
 			installed: null,
 			index: null,
+			// The last check of each backup, by "app/id"
+			checks: {},
 			selected: [],
 			error: '',
 			key: '',
@@ -111,6 +114,7 @@ export default {
 			if (!this.installed) return
 			// The last known list right away, measured again in the background
 			this.applyIndex(await loadIndex(app))
+			this.checks = await loadChecks()
 			if (this.busy) return
 			try {
 				await scanApp(app)
@@ -125,12 +129,14 @@ export default {
 			try {
 				await work()
 				this.applyIndex(await loadIndex(this.app))
+				this.checks = await loadChecks()
 				this.$emit('changed')
 				return true
 			}
 			catch (e) {
 				this.error = this.$t(e.message)
 				this.applyIndex(await loadIndex(this.app))
+				this.checks = await loadChecks()
 				return false
 			}
 		},
@@ -144,6 +150,30 @@ export default {
 			if (await this.act(() => backupApp(this.app, this.selected))) {
 				this.$buefy.toast.open({ message: this.$t('Backup of {title} saved', { title: escapeHtml(this.title) }), type: 'is-success' })
 			}
+		},
+		checkKey(backup) {
+			return `${this.app}/${backup.id}`
+		},
+		// The last check of a backup, as a line under it: when, and what it found
+		checkText(backup) {
+			const check = this.checks[this.checkKey(backup)]
+			if (!check) return ''
+			const time = this.when(check.time)
+			if (check.result === 'damaged') return this.$t('Damaged, checked {time}: {reason}', { time, reason: this.$t(check.why) })
+			if (check.result === 'ok') return this.$t('Checked {time}: fine', { time })
+			return this.$t('Could not be checked on {time}: {reason}', { time, reason: this.$t(check.why) })
+		},
+		isDamaged(backup) {
+			return this.checks[this.checkKey(backup)]?.result === 'damaged'
+		},
+		async verify() {
+			if (!await this.act(() => verifyBackups(this.app))) return
+			const verdict = checkVerdict(this.checks, this.backups.map((backup) => this.checkKey(backup)))
+			this.$buefy.toast.open({
+				message: { ok: this.$t('The backups are fine'), damaged: this.$t('Some backups are damaged: see the list'), unreachable: this.$t('Some backups could not be checked: see the list') }[verdict],
+				type: { ok: 'is-success', damaged: 'is-danger', unreachable: 'is-warning' }[verdict],
+				duration: 6000,
+			})
 		},
 		restore(backup) {
 			this.$buefy.dialog.confirm({
@@ -301,6 +331,9 @@ export default {
 			</template>
 
 			<h4>{{ $t('Saved backups') }}</h4>
+			<div v-if="backups.length" class="atrio-backups-actions">
+				<button :disabled="busy" class="atrio-button is-small" type="button" @click="verify">{{ $t('Check') }}</button>
+			</div>
 			<p v-if="index && !backups.length" class="atrio-config-empty">{{ $t('No backups yet') }}</p>
 			<ul v-else class="atrio-backups-list">
 				<li v-for="backup in backups" :key="`${backup.dest}/${backup.id}`" :class="{ 'is-unavailable': !isAvailable(backup) }">
@@ -308,6 +341,7 @@ export default {
 						<strong>{{ when(backup.time) }}</strong>
 						<small>{{ [reason(backup), renderSize(backup.size), backup.images].filter(Boolean).join(' · ') }}</small>
 						<small v-if="elsewhere(backup)" class="is-mono">{{ $t('In {folder}', { folder: backup.dest }) }}</small>
+						<small v-if="checkText(backup)" :class="{ 'atrio-backups-offline': isDamaged(backup) }">{{ checkText(backup) }}</small>
 						<small v-if="!isAvailable(backup)" class="atrio-backups-offline">{{ $t('Not connected: connect it to restore this backup') }}</small>
 					</div>
 					<div v-if="!isAvailable(backup)" class="atrio-backups-actions">

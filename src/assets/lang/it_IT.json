@@ -1251,5 +1251,21 @@
   "The notes could not be loaded from GitHub.": "Non è stato possibile caricare le note da GitHub.",
   "Read them on GitHub": "Leggile su GitHub",
   "There are no notes for this version.": "Non ci sono note per questa versione.",
-  "opens in a new tab": "si apre in una nuova scheda"
+  "opens in a new tab": "si apre in una nuova scheda",
+  "Checking the backups…": "Controllo dei backup…",
+  "Check": "Controlla",
+  "Damaged, checked {time}: {reason}": "Danneggiato, controllato il {time}: {reason}",
+  "Checked {time}: fine": "Controllato il {time}: a posto",
+  "Could not be checked on {time}: {reason}": "Non è stato possibile controllarlo il {time}: {reason}",
+  "The backups are fine": "I backup sono a posto",
+  "Some backups are damaged: see the list": "Alcuni backup sono danneggiati: guarda l'elenco",
+  "Some backups could not be checked: see the list": "Alcuni backup non si sono potuti controllare: guarda l'elenco",
+  "The backup key is missing": "Manca la chiave dei backup",
+  "openssl is missing on the server": "Sul server manca openssl",
+  "The backup could not be read": "Il backup non si è potuto leggere",
+  "Changed after it was made, or made on another server": "Modificato dopo la creazione, o creato su un altro server",
+  "The archive is incomplete or damaged": "L'archivio è incompleto o danneggiato",
+  "The archive cannot be decrypted and read to the end": "L'archivio non si può decifrare e leggere fino in fondo",
+  "This backup was made by a newer Atrio": "Questo backup è stato fatto da un Atrio più recente",
+  "The backup folder is not connected": "La cartella dei backup non è collegata"
 }
