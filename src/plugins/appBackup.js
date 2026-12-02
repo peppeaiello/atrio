@@ -3,7 +3,7 @@
 // (installed by scripts/install.sh) reports its progress in a status file.
 import { reactive } from 'vue'
 import api from '@/service/api.js'
-import { findDowngrade } from '@/plugins/appVersions'
+import { findDowngrade, tagOf, updateNotice } from '@/plugins/appVersions'
 
 const STATE = '/var/lib/casaos/atrio'
 const REQUEST = `${STATE}/backup-request`
@@ -373,7 +373,11 @@ const ROLLED_BACK = 'The new version did not start, so the app went back to how 
 // them, recreates the app and checks it; if it does not come up, it goes back to the backup on its own.
 // Rejects with 'Unknown request' when the service on the server is older than this.
 async function updateOnServer(vm, name, title, quiet, images = []) {
-	if (!quiet) vm.$buefy.toast.open({ message: vm.$t('Saving a backup of {title}, then updating it…', { title: escapeHtml(title) }), type: 'is-info', duration: 5000 })
+	if (!quiet) {
+		const url = images.notices?.find(notice => notice.url)?.url
+		const notes = url ? ` ${vm.$t('<a href="{url}" target="_blank" rel="noopener noreferrer">Release notes</a>', { url: escapeHtml(url) })}` : ''
+		vm.$buefy.toast.open({ message: vm.$t('Saving a backup of {title}, then updating it…', { title: escapeHtml(title) }) + notes, type: 'is-info', duration: url ? 9000 : 5000 })
+	}
 	try {
 		await run({ ACTION: 'update-app', APP: name, SET_IMAGE: images })
 		if (!quiet) vm.$buefy.toast.open({ message: vm.$t('{title} is updated', { title: escapeHtml(title) }), type: 'is-success' })
@@ -395,24 +399,54 @@ async function updateOnServer(vm, name, title, quiet, images = []) {
 }
 
 // The App Store's image for each service whose image it changes, as "service=image". Like CasaOS, a
-// service on "latest" keeps its image. Null when the App Store's version cannot be read.
+// service on "latest" keeps its image. Null when the App Store's version cannot be read; otherwise the
+// images and, for the notice before the update, the tags that change (with the project's source address,
+// which the server read from the image the app runs, in updates.json).
 async function storeImages(openAPI, name) {
 	try {
 		const { appStore, compose } = openAPI.appManagement
 		const mine = (await compose.myComposeApp(name)).data.data
 		const storeId = mine.store_info?.store_app_id || name
 		const store = (await appStore.composeApp(storeId)).data.data?.compose?.services || {}
+		const known = (await loadDigestUpdates())[name]?.services || []
 		const images = []
+		const notices = []
 		for (const [service, { image }] of Object.entries(mine.compose?.services || {})) {
 			const next = store[service]?.image
 			if (!next || !image || next === image || /:latest(@|$)/.test(image) || !/:/.test(image.split('/').pop())) continue
 			images.push(`${service}=${next}`)
+			notices.push(updateNotice(tagOf(image), tagOf(next), known.find(item => item.service === service)?.source))
 		}
+		images.notices = notices
 		return images
 	}
 	catch (e) {
 		return null
 	}
+}
+
+// Before the App Store's version is installed: a new major version asks first (nothing in bulk, where
+// nobody can answer), the notes link goes in the message when there is one. Resolves true to go on.
+async function confirmNotice(vm, title, notices, quiet) {
+	const major = notices.find(notice => notice.major)
+	if (!major) return true
+	if (quiet) return false
+	const link = major.url
+		? vm.$t('<a href="{url}" target="_blank" rel="noopener noreferrer">Read the release notes</a>', { url: escapeHtml(major.url) })
+		: ''
+	return new Promise((resolve) => {
+		vm.$buefy.dialog.confirm({
+			title: vm.$t('New major version'),
+			message: vm.$t('{title} would go from {from} to {to}, a new major version. It may change how the app works or convert its data in a way that cannot be undone, so read the release notes before updating. {link}', {
+				title: escapeHtml(title), from: escapeHtml(major.from), to: escapeHtml(major.to), link,
+			}),
+			type: 'is-warning',
+			confirmText: vm.$t('Update'),
+			cancelText: vm.$t('Cancel'),
+			onConfirm: () => resolve(true),
+			onCancel: () => resolve(false),
+		})
+	})
 }
 
 /**
@@ -519,6 +553,7 @@ export async function updateApp(vm, name, title, { quiet = false } = {}) {
 	if (hasUpdate && await backupsInstalled()) {
 		const images = await storeImages(vm.$openAPI, name)
 		if (images?.length) {
+			if (!await confirmNotice(vm, title, images.notices, quiet)) return quiet ? 'confirm' : 'kept'
 			try {
 				return await updateOnServer(vm, name, title, quiet, images)
 			}

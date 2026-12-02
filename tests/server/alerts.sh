@@ -42,6 +42,10 @@ alerts
 check "a failed automatic update sends an alert" has "$FAKE_DOCKER/sent.log" "web non è stata aggiornata in automatico: The new version did not start"
 alerts
 check "only once too" is "$(grep -c "aggiornata in automatico" "$FAKE_DOCKER/sent.log")" 1
+printf 'web\t2026-11-11T04:00:00+01:00\terror\tA new major version is out (1.2.0 → 2.0.0): it needs your confirmation\tabc\n' > "$ATRIO_STATE/auto-update-results"
+alerts
+check "a new major version is said to need confirmation" has "$FAKE_DOCKER/sent.log" "$(printf '%s' 'Aggiornamento da confermare' | base64 -w0)"
+check "with the versions" has "$FAKE_DOCKER/sent.log" "1.2.0 → 2.0.0"
 check "the alerts settings are root-only" is "$(stat -c %a "$ATRIO_STATE/alerts.conf")" 600
 
 touch "$ATRIO_STATE/alerts-test" "$FAKE_DOCKER/push-fails"

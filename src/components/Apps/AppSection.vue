@@ -470,6 +470,7 @@ export default {
 				const outcomes = []
 				for (const name of names) outcomes.push(await updateApp(this, name, title(name), { quiet: true }))
 				kept = names.filter((name, index) => outcomes[index] === 'kept')
+				const confirm = names.filter((name, index) => outcomes[index] === 'confirm')
 				results = outcomes.map(outcome => ({ status: outcome === 'failed' ? 'rejected' : 'fulfilled' }))
 				this.loadUpdates()
 				if (kept.length) {
@@ -478,6 +479,14 @@ export default {
 						type: 'is-warning',
 						duration: 10000,
 					})
+				}
+				if (confirm.length) {
+					this.$buefy.toast.open({
+						message: this.$t('Not updated, a new major version needs your confirmation: {names}. Update them one by one, after reading the release notes.', { names: escapeHtml(confirm.map(title).join(', ')) }),
+						type: 'is-warning',
+						duration: 12000,
+					})
+					kept = kept.concat(confirm)
 				}
 			}
 			else {
