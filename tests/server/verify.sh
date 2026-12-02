@@ -67,7 +67,7 @@ check "the good one is still ok" is "$(result_of "web/$good")" ok
 check "and the three damaged ones are found again" is "$(grep -c "	damaged	" "$checks")" 3
 request ACTION=verify APP=atrio
 check "everything can be checked" is "$STATE_" done
-check "a check of everything is logged with its counts" has "$ATRIO_STATE/activity.log" "verify	ok		4 3 0"
+check "a check of everything is logged with its counts (good, damaged, not reachable)" has "$ATRIO_STATE/activity.log" "verify	ok		1 3 0"
 
 # A damaged backup sends one alert, and a good one none
 printf 'ENABLED=1\nSERVICE=ntfy\nURL=https://ntfy.example\nTOPIC=test-topic\nDISK=0\nHEALTH=0\nTEMP=0\nAPPS=0\nAPP_UPDATES=0\nUPDATES=0\nAPP_DOWN=0\nLANGUAGE=en\n' > "$ATRIO_STATE/alerts.conf"
