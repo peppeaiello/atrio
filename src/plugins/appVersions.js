@@ -1,10 +1,54 @@
 // The App Store pins each app to one tag, and CasaOS calls any other tag an update, even an older one.
 // An older image can refuse the data of a newer one, so Atrio checks the direction before offering or running it.
 
-function tagOf(image = '') {
+export function tagOf(image = '') {
 	const ref = image.split('@')[0]
 	const colon = ref.lastIndexOf(':')
 	return colon > ref.lastIndexOf('/') ? ref.slice(colon + 1) : 'latest'
+}
+
+// A plain version: "2", "1.14.5", "v2.0.0-rc1", "10.10-alpine". Not "latest", and not a date such as
+// "2023.10.0" or "20231015" (a first number of four digits or more), whose first number is a year.
+const PLAIN_VERSION = /^v?(\d{1,3})(?:\.\d+)*(?:[-+_.][\w.+-]*)?$/
+
+/** The major number of a tag, or null when it cannot be told (latest, dates, names). */
+export function majorOf(tag) {
+	const match = PLAIN_VERSION.exec(String(tag || ''))
+	return match ? Number(match[1]) : null
+}
+
+/** True when moving from one tag to the other raises the major number; false when it cannot be told. */
+export function isMajorJump(from, to) {
+	const before = majorOf(from)
+	const after = majorOf(to)
+	return before !== null && after !== null && after > before
+}
+
+/**
+ * Where to read what changed: from the project's source address (the image's
+ * org.opencontainers.image.source label, read by the server), or '' when there is nothing reliable.
+ * GitHub projects get their releases page, any other plain https address is the project page itself.
+ */
+export function releaseNotesUrl(source) {
+	let url
+	try {
+		url = new URL(String(source || ''))
+	}
+	catch (e) {
+		return ''
+	}
+	if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return ''
+	const path = url.pathname.replace(/\.git$/, '').replace(/\/+$/, '')
+	if (url.hostname === 'github.com') {
+		const [owner, repo] = path.split('/').filter(Boolean)
+		return owner && repo ? `https://github.com/${owner}/${repo}/releases` : ''
+	}
+	return path ? `https://${url.host}${path}` : ''
+}
+
+/** What to tell before an update from one tag to another: { major, from, to, url }. */
+export function updateNotice(installedTag, nextTag, source) {
+	return { major: isMajorJump(installedTag, nextTag), from: installedTag, to: nextTag, url: releaseNotesUrl(source) }
 }
 
 function versionParts(tag) {

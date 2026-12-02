@@ -133,6 +133,7 @@ text() {
 			backup_title) echo "Backup automatico non riuscito" ;;
 			backup_body) echo "Il backup automatico di $1 non è riuscito: $2" ;;
 			auto_update_title) echo "Aggiornamento automatico non riuscito" ;;
+			major_update_title) echo "Aggiornamento da confermare" ;;
 			auto_update_body) echo "$1 non è stata aggiornata in automatico: $2" ;;
 			update_title) echo "Nuova versione di Atrio" ;;
 			update_body) echo "È disponibile Atrio $1. Apri le impostazioni di Atrio per aggiornare." ;;
@@ -167,6 +168,7 @@ text() {
 			backup_title) echo "Automatic backup failed" ;;
 			backup_body) echo "The automatic backup of $1 failed: $2" ;;
 			auto_update_title) echo "Automatic update failed" ;;
+			major_update_title) echo "Update needs your confirmation" ;;
 			auto_update_body) echo "$1 was not updated automatically: $2" ;;
 			update_title) echo "New Atrio version" ;;
 			update_body) echo "Atrio $1 is available. Open Atrio's settings to update." ;;
@@ -1071,12 +1073,15 @@ check_backups() {
 
 # Automatic updates that failed, each one once (atrio-backup writes the results)
 check_auto_updates() {
-	local name time result message
+	local name time result message title
 	[ -f "$STATE/auto-update-results" ] || return 0
 	while IFS=$'\t' read -r name time result message _; do
 		[[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] && [ "$result" = error ] && [ -n "$time" ] || continue
 		[ "$(memory_get "auto_update_$name")" = "$time" ] && continue
-		send "$(text auto_update_title)" "$(text auto_update_body "$(app_title "$name")" "$(printf '%s' "$message" | head -c 200)")" 4 "warning" \
+		title=auto_update_title
+		# A new major version waits for the user: said as such, not as a failure
+		case "$message" in "A new major version"*) title=major_update_title ;; esac
+		send "$(text "$title")" "$(text auto_update_body "$(app_title "$name")" "$(printf '%s' "$message" | head -c 200)")" 4 "warning" \
 			&& memory_set "auto_update_$name" "$time"
 	done < "$STATE/auto-update-results"
 }

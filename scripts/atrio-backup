@@ -2021,10 +2021,56 @@ remote_digest() {
 	printf '%s\n' "$headers" | grep -i '^docker-content-digest:' | tail -n 1 | awk '{print $2}' | grep -E '^sha256:[0-9a-f]{64}$'
 }
 
+# A label of an image held here, or nothing
+image_label() {
+	local value
+	value=$(docker image inspect -f "{{index .Config.Labels \"$2\"}}" "$1" 2>/dev/null) || return 1
+	[ -n "$value" ] && [ "$value" != "<no value>" ] && printf '%s' "$value"
+}
+
+# Where the project of an image says its source is (label org.opencontainers.image.source), only as a
+# plain https address: it ends up in a link, so anything else is left out
+image_source() {
+	local url
+	url=$(image_label "$1" org.opencontainers.image.source) || return 1
+	url="${url%.git}"
+	url="${url%/}"
+	[[ "$url" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)+$ ]] || return 1
+	printf '%s' "$url"
+}
+
+# The major number of a version such as "2.1.0", "v2.1.0-ls5" or "2": nothing for "latest", for
+# dates ("2023.10.0", "20231015") and for anything else that is not a plain version
+major_of() {
+	local version="${1#v}"
+	[[ "$version" =~ ^([0-9]{1,3})(\.[0-9]+)*([-+_.][A-Za-z0-9._+-]*)?$ ]] || return 1
+	printf '%s' "$((10#${BASH_REMATCH[1]}))"
+}
+
+# Succeeds, printing "old → new", when the image a tag points at now declares (label
+# org.opencontainers.image.version) a higher major version than the one the app ran before the pull.
+# Without that label on both, or with a tag like latest and no readable version, nothing is known.
+major_jump_after_pull() {
+	local item ref old_id old_version new_version old_major new_major
+	for item in ${OLD_IMAGES[@]+"${OLD_IMAGES[@]}"}; do
+		ref="${item%%=*}"
+		old_id="${item#*=}"
+		[ "$(docker image inspect -f '{{.Id}}' "$ref" 2>/dev/null)" != "$old_id" ] || continue
+		old_version=$(image_label "$old_id" org.opencontainers.image.version) || continue
+		new_version=$(image_label "$ref" org.opencontainers.image.version) || continue
+		old_major=$(major_of "$old_version") && new_major=$(major_of "$new_version") || continue
+		if [ "$new_major" -gt "$old_major" ]; then
+			printf '%s → %s' "$old_version" "$new_version"
+			return 0
+		fi
+	done
+	return 1
+}
+
 # One app: "update" when a service's image has a newer digest, "current", or "unknown" when the
 # registry could not be asked or the image was built here. Prints its line for updates.tsv.
 check_app() {
-	local app="$1" ids id line service ref image local_digests remote state any=current details="" first=1
+	local app="$1" ids id line service ref image local_digests remote state any=current details="" first=1 source
 	APP="$app"
 	ids=$(container_ids)
 	for id in $ids; do
@@ -2044,7 +2090,8 @@ check_app() {
 		esac
 		[ "$first" = 1 ] || details="$details,"
 		first=0
-		details="$details{\"service\":\"$(json "$service")\",\"image\":\"$(json "$ref")\",\"state\":\"$state\"${remote:+,\"remote\":\"$remote\"}}"
+		source=$(image_source "$image") || source=""
+		details="$details{\"service\":\"$(json "$service")\",\"image\":\"$(json "$ref")\",\"state\":\"$state\"${remote:+,\"remote\":\"$remote\"}${source:+,\"source\":\"$source\"}}"
 	done
 	[ -n "$ids" ] || any=unknown
 	printf '%s\t%s\t%s\t[%s]\n' "$app" "$any" "$(date -Iseconds)" "$details"
@@ -2293,6 +2340,19 @@ do_update_app() {
 	if ! compose pull >/dev/null 2>&1; then
 		mv "$before" "$compose_file"
 		fail "The new version could not be downloaded, the app was not changed"
+	fi
+	# The nightly run does not take a new major version on its own, when the image says what it is.
+	# The tags go back to the old images, which keeps the app as it was; by hand it can still be updated.
+	local jump
+	if [ "$AUTO_RUN" = 1 ] && [ "${#NEW_IMAGES[@]}" -eq 0 ] && jump=$(major_jump_after_pull); then
+		local item
+		for item in ${OLD_IMAGES[@]+"${OLD_IMAGES[@]}"}; do
+			docker tag "${item#*=}" "${item%%=*}" >/dev/null 2>&1
+		done
+		mv "$before" "$compose_file"
+		# The same images are not looked at again every night
+		[ -n "${ATRIO_BACKUP_RESULT:-}" ] && : > "$ATRIO_BACKUP_RESULT.not-started"
+		fail "A new major version is out ($jump): it needs your confirmation, so the app was not changed. Read the release notes, then update it from Atrio"
 	fi
 	write_status running recreating
 	# A stopped app gets the new version but stays stopped
