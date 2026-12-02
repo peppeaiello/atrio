@@ -2,6 +2,13 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**Fixed**
+
+- What's new, opened before an update, shows the notes of a release published minutes ago, while GitHub's list of
+  releases has not caught up yet.
+
 ## 0.1.34 — 2026-12-02
 
 **New**

@@ -82,9 +82,24 @@ export function checkLatest({ force = false } = {}) {
  * "What's new" window shows it through renderInline (plugins/changelog), never as HTML.
  */
 export async function releaseNotes(to = release.latest) {
-	const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=20`, { headers: { Accept: 'application/vnd.github+json' } })
-	if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
-	return releaseSections(await res.json(), CURRENT, to)
+	const get = async (path) => {
+		const res = await fetch(`https://api.github.com/repos/${REPO}/${path}`, { headers: { Accept: 'application/vnd.github+json' } })
+		if (!res.ok) throw new Error(`GitHub answered ${res.status}`)
+		return res.json()
+	}
+	const list = await get('releases?per_page=20')
+	// GitHub's list can lag behind a release just published, for half an hour or more, while the
+	// release itself already answers: then it is asked for by its tag
+	const tag = to && (to.startsWith('v') ? to : `v${to}`)
+	if (tag && Array.isArray(list) && !list.some((item) => item?.tag_name === tag)) {
+		try {
+			list.push(await get(`releases/tags/${encodeURIComponent(tag)}`))
+		}
+		catch (e) {
+			// The others are still shown
+		}
+	}
+	return releaseSections(list, CURRENT, to)
 }
 
 export function startRechecking() {
