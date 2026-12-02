@@ -142,6 +142,7 @@ log_result() {
 		folder-delete) [ "$1" = ok ] && detail="$ID" ;;
 		folder-save) [ "$1" = ok ] && detail="$EVERY $AT $DAY" ;;
 		folder-remove) ;;
+		verify) [ "$1" = ok ] && detail="$VERIFIED $DAMAGED $UNREACHED" ;;
 		update-app) [ "$1" = ok ] && detail="$ID" ;;
 		remove-images|export-settings|import-settings) ;;
 		# Looking is not logged, changing is
@@ -245,6 +246,7 @@ read_request() {
 	case "$ACTION" in
 		scan|backup|restore|delete|destination|forget|schedule|export-settings|import-settings|images|remove-images|check-updates|update-app|ignore-updates|auto-updates|network|disk-test|tailscale) ;;
 		folders|overview|folder-save|folder-backup|folder-restore|folder-delete|folder-remove) ;;
+		verify) ;;
 		*) ACTION=""; APP=""; ID=""; fail "Unknown request" ;;
 	esac
 	if ! [[ "$APP" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
@@ -1761,6 +1763,246 @@ run_folder_schedules() {
 	done
 }
 
+# --- Backup checks ----------------------------------------------------------------------------
+
+# Every backup is read from end to end the way a restore would read it, and nothing is written to
+# disk: its signature, its checksum, then the archive decrypted and listed by tar. The result of each
+# is one line in CHECKS ("key<tab>time<tab>result<tab>id<tab>label<tab>why"; the key is "app/id" or
+# "@folders/job/id"), and CHECKS_JSON is what the web UI reads. Results: ok; damaged (changed after it
+# was signed, incomplete, or an archive that cannot be read); unreachable (the folder's disk is not
+# connected or the backup could not be read at all), which is never taken for damage.
+CHECKS="$STATE/backup-checks"
+CHECKS_JSON="$STATE/backup-checks.json"
+VERIFY_LAST="$STATE/backup-verify-last"
+VERIFY_SEEN=""
+VERIFIED=0 DAMAGED=0 UNREACHED=0
+VERDICT="" WHY=""
+
+# Notes the result of one backup: $1 key, $2 result, $3 why, $4 label, $5 id
+check_set() {
+	local key="$1" result="$2" why label
+	why=$(printf '%s' "$3" | tr -d '\000-\037' | head -c 300)
+	label=$(printf '%s' "$4" | tr -d '\000-\037' | head -c 300)
+	case "$result" in
+		ok) VERIFIED=$((VERIFIED + 1)) ;;
+		damaged) DAMAGED=$((DAMAGED + 1)) ;;
+		*) UNREACHED=$((UNREACHED + 1)) ;;
+	esac
+	[ -z "$VERIFY_SEEN" ] || printf '%s\n' "$key" >> "$VERIFY_SEEN"
+	{
+		[ -f "$CHECKS" ] && VKEY="$key" awk -F'\t' '$1 != ENVIRON["VKEY"]' "$CHECKS"
+		printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$key" "$(date -Iseconds)" "$result" "$5" "${label:-$key}" "$why"
+	} > "$CHECKS.tmp" && mv "$CHECKS.tmp" "$CHECKS"
+}
+
+# What the web UI reads: the last result of every backup, by key
+write_checks_json() {
+	local key time result why first=1 damaged=0
+	[ -f "$CHECKS" ] || return 0
+	{
+		printf '{"time":"%s","checks":{' "$(date -Iseconds)"
+		while IFS=$'\t' read -r key time result _ _ why; do
+			[ -n "$key" ] || continue
+			[ "$result" = damaged ] && damaged=$((damaged + 1))
+			[ "$first" = 1 ] || printf ','
+			first=0
+			printf '"%s":{"time":"%s","result":"%s","why":"%s"}' "$(json "$key")" "$(json "$time")" "$(json "$result")" "$(json "$why")"
+		done < "$CHECKS"
+		printf '},"damaged":%s}\n' "$damaged"
+	} > "$CHECKS_JSON.tmp"
+	chmod 644 "$CHECKS_JSON.tmp"
+	mv "$CHECKS_JSON.tmp" "$CHECKS_JSON"
+}
+
+# After a check of everything: backups that were deleted since leave the list
+prune_checks() {
+	[ -f "$CHECKS" ] && [ -s "$VERIFY_SEEN" ] || return 0
+	awk -F'\t' 'NR == FNR { seen[$0] = 1; next } $1 in seen' "$VERIFY_SEEN" "$CHECKS" > "$CHECKS.tmp" && mv "$CHECKS.tmp" "$CHECKS"
+}
+
+# Reads one backup; leaves the result in VERDICT and, when it is not ok, the reason in WHY.
+# $1: the .info file, $2: the archive
+verify_archive() {
+	local info="$1" archive="$2" mac sum codes
+	VERDICT=unreachable
+	WHY=""
+	if ! [ -s "$KEY" ]; then
+		WHY="The backup key is missing"
+		return 1
+	fi
+	command -v openssl >/dev/null || { WHY="openssl is missing on the server"; return 1; }
+	if ! [ -r "$info" ] || ! [ -r "$archive" ]; then
+		WHY="The backup could not be read"
+		return 1
+	fi
+	# Backups made before they were signed have no MAC; the checksum below still holds for them
+	mac=$(info_value "$info" MAC)
+	if [ -n "$mac" ] && [ "$mac" != "$(info_mac "$info")" ]; then
+		VERDICT=damaged
+		WHY="Changed after it was made, or made on another server"
+		return 1
+	fi
+	sum=$(sha256sum "$archive" 2>/dev/null | cut -d' ' -f1)
+	if [ -z "$sum" ]; then
+		WHY="The backup could not be read"
+		return 1
+	fi
+	if [ "$sum" != "$(info_value "$info" SHA256)" ]; then
+		VERDICT=damaged
+		WHY="The archive is incomplete or damaged"
+		return 1
+	fi
+	ENC=$(info_value "$info" ENCRYPTED)
+	case "$ENC" in
+		""|aes-256-cbc) ;;
+		*) WHY="This backup was made by a newer Atrio"; return 1 ;;
+	esac
+	plain_archive "$archive" | tar -tzf - > /dev/null 2>&1
+	codes=("${PIPESTATUS[@]}")
+	if [ "${codes[0]}" -ne 0 ] || [ "${codes[1]}" -ne 0 ]; then
+		VERDICT=damaged
+		WHY="The archive cannot be decrypted and read to the end"
+		return 1
+	fi
+	VERDICT=ok
+	return 0
+}
+
+# $1 key, $2 .info, $3 archive, $4 label, $5 id
+verify_one() {
+	verify_archive "$2" "$3"
+	check_set "$1" "$VERDICT" "$WHY" "$4" "$5"
+}
+
+# Runs "$@" with DEST set to each backup folder known, in turn; only FROM when the request names it
+for_each_dest() {
+	local path mount
+	while IFS=$'\t' read -r path mount; do
+		[ -z "$FROM" ] || [ "$path" = "$FROM" ] || continue
+		DEST="$path"
+		DEST_MOUNT="$mount"
+		"$@"
+	done < <(known_folders)
+	DEST="$CONF_DEST"
+	DEST_MOUNT="$CONF_MOUNT"
+}
+
+# The backups of APP in DEST (only ID when it is given). A folder that is not connected leaves what
+# it held the last time it was seen, noted as not reachable.
+verify_app_here() {
+	local info id cache
+	if dest_present; then
+		while IFS= read -r info; do
+			[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
+			id=$(basename "${info%.info}")
+			[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
+			verify_one "$APP/$id" "$info" "${info%.info}.tar.gz" "$APP" "$id"
+		done < <(backups_newest_first)
+		return 0
+	fi
+	cache=$(cache_file "$DEST")
+	[ -f "$cache" ] || return 0
+	while IFS=$'\t' read -r id _; do
+		[ -n "$id" ] || continue
+		[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
+		check_set "$APP/$id" unreachable "The backup folder is not connected" "$APP" "$id"
+	done < "$cache"
+}
+
+# $1: one app, or empty for every app that has backups
+verify_apps() {
+	local before="$APP" file name names=()
+	if [ -n "$1" ]; then
+		names=("$1")
+	else
+		for file in "$INDEX"/*.json; do
+			[ -f "$file" ] && names+=("$(basename "$file" .json)")
+		done
+	fi
+	for name in ${names[@]+"${names[@]}"}; do
+		[[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || continue
+		APP="$name"
+		for_each_dest verify_app_here
+	done
+	APP="$before"
+}
+
+# The folder backups in DEST (only JOB, and only ID, when they are given)
+verify_folders_here() {
+	local dir job info id folder cache rest
+	if dest_present; then
+		for dir in "$DEST/$FOLDER_BUCKET"/*/; do
+			job=$(basename "$dir")
+			[[ "$job" =~ ^[a-f0-9]{12}$ ]] || continue
+			[ -z "$JOB" ] || [ "$job" = "$JOB" ] || continue
+			while IFS= read -r info; do
+				[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
+				id=$(basename "${info%.info}")
+				[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
+				folder=$(info_value "$info" FOLDER)
+				verify_one "$FOLDER_BUCKET/$job/$id" "$info" "${info%.info}.tar.gz" "$folder" "$id"
+			done < <(backups_newest_first "$DEST/$FOLDER_BUCKET/$job")
+		done
+		return 0
+	fi
+	cache="$CACHE/$FOLDER_BUCKET/$(printf '%s' "$DEST" | md5sum | cut -d' ' -f1)"
+	[ -f "$cache" ] || return 0
+	while IFS=$'\t' read -r job id folder rest; do
+		[ -n "$id" ] || continue
+		[ -z "$JOB" ] || [ "$job" = "$JOB" ] || continue
+		[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
+		check_set "$FOLDER_BUCKET/$job/$id" unreachable "The backup folder is not connected" "$folder" "$id"
+	done < "$cache"
+}
+
+# ACTION=verify: one backup (APP and ID, or JOB and ID for a folder), every backup of an app (APP), of a
+# folder (APP=atrio and JOB), or everything (APP=atrio). One after the other, at the lowest priority.
+do_verify() {
+	VERIFIED=0 DAMAGED=0 UNREACHED=0
+	renice -n 19 -p "$BASHPID" > /dev/null 2>&1
+	ionice -c 3 -p "$BASHPID" > /dev/null 2>&1
+	if [ "$APP" != atrio ]; then
+		verify_apps "$APP"
+	elif [ -n "$JOB" ]; then
+		for_each_dest verify_folders_here
+	else
+		[ -z "$ID" ] || fail "Unknown backup"
+		VERIFY_SEEN=$(mktemp) || fail "Could not create a temporary file"
+		verify_apps ""
+		for_each_dest verify_folders_here
+		prune_checks
+		rm -f "${VERIFY_SEEN:?}"
+		VERIFY_SEEN=""
+	fi
+	[ -z "$ID" ] || [ $((VERIFIED + DAMAGED + UNREACHED)) -gt 0 ] || fail "Unknown backup"
+	write_checks_json
+	write_status done "" ""
+}
+
+# Run by the timer: everything is checked about once a week, at night, one backup after the other.
+# A server that is off at night checks once it is on again after ten days.
+run_verify_schedule() {
+	local last now hour
+	[ -s "$KEY" ] || return 0
+	now=$(date +%s)
+	last=$(cat "$VERIFY_LAST" 2>/dev/null)
+	[[ "$last" =~ ^[0-9]+$ ]] || last=0
+	[ $((now - last)) -ge "${ATRIO_VERIFY_EVERY:-601200}" ] || return 0
+	hour=$((10#$(date +%H)))
+	if [ -z "${ATRIO_VERIFY_ANYTIME:-}" ] && { [ "$hour" -lt 2 ] || [ "$hour" -ge 6 ]; }; then
+		[ "$last" -gt 0 ] && [ $((now - last)) -ge 864000 ] || return 0
+	fi
+	# Taken as done either way: a check that stops is not started again every 15 minutes
+	printf '%s\n' "$now" > "$VERIFY_LAST"
+	# In a subshell: a backup folder that is not valid any more ends only this
+	(
+		ACTION=verify APP=atrio JOB="" ID="" FROM=""
+		read_conf
+		write_status running verifying
+		do_verify
+	)
+}
+
 # --- Settings file ----------------------------------------------------------------------------
 
 # Everything needed to set Atrio up again on a new machine, in one file encrypted with a password:
@@ -2554,6 +2796,7 @@ case "${1:-}" in
 		run_folder_schedules
 		forget_removed_apps
 		run_auto_updates
+		run_verify_schedule
 		exit 0
 		;;
 	--check-updates)
@@ -2635,6 +2878,7 @@ case "$ACTION" in
 	folder-restore) do_folder_restore; exit 0 ;;
 	folder-delete) do_folder_delete; exit 0 ;;
 	folder-remove) do_folder_remove; exit 0 ;;
+	verify) write_status running verifying; do_verify; exit 0 ;;
 esac
 command -v docker >/dev/null || fail "Docker is not available"
 case "$ACTION" in

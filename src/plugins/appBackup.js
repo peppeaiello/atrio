@@ -108,6 +108,23 @@ export const backupApp = (app, folders, reason = 'manual') => run({ ACTION: 'bac
 export const restoreApp = (app, id, from) => run({ ACTION: 'restore', APP: app, ID: id, ...(from ? { FROM: from } : {}) })
 export const deleteBackup = (app, id, from) => run({ ACTION: 'delete', APP: app, ID: id, ...(from ? { FROM: from } : {}) })
 export const forgetFolder = (app, from) => run({ ACTION: 'forget', APP: app, FROM: from })
+
+// --- Backup checks: each backup read from end to end, by hand or weekly at night -------------------
+
+/** The last check of every backup by key ("app/id", "@folders/job/id"): { time, result, why }; {} before the first. */
+export async function loadChecks() {
+	return (await readJson(`${STATE}/backup-checks.json`))?.checks || {}
+}
+/** Checks one backup (`id`), or every backup of the app; `from` is the folder that holds it. */
+export const verifyBackups = (app, id, from) => run({ ACTION: 'verify', APP: app, ...(id ? { ID: id } : {}), ...(from ? { FROM: from } : {}) })
+/** The same for the backups of one folder (`job`). */
+export const verifyFolderBackups = (job, id, from) => run({ ACTION: 'verify', APP: 'atrio', JOB: job, ...(id ? { ID: id } : {}), ...(from ? { FROM: from } : {}) })
+/** 'damaged' if any of the keys is, else 'unreachable' if any is, else 'ok'. */
+export function checkVerdict(checks, keys) {
+	const results = keys.map((key) => checks[key]?.result)
+	return results.includes('damaged') ? 'damaged' : results.includes('unreachable') ? 'unreachable' : 'ok'
+}
+
 // Automatic backups: `every` is 'off', 'daily' or 'weekly'; `day` 1 (Monday) to 7; they save `folders`
 export const saveSchedule = (app, { every, time, day, keep }, folders) =>
 	run({ ACTION: 'schedule', APP: app, EVERY: every, TIME: time, DAY: day, KEEP: keep, FOLDER: folders || [] })
