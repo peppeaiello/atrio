@@ -1251,5 +1251,19 @@
   "The notes could not be loaded from GitHub.": "The notes could not be loaded from GitHub.",
   "Read them on GitHub": "Read them on GitHub",
   "There are no notes for this version.": "There are no notes for this version.",
-  "opens in a new tab": "opens in a new tab"
+  "opens in a new tab": "opens in a new tab",
+  "Backup center": "Backup center",
+  "Every app and folder, what is protected and the space the backups use": "Every app and folder, what is protected and the space the backups use",
+  "Folders": "Folders",
+  "Protected": "Protected",
+  "{done} of {total}": "{done} of {total}",
+  "Space used": "Space used",
+  "Free in the backup folder": "Free in the backup folder",
+  "Nothing to back up yet. Install an app, or add a folder in Folder backups.": "Nothing to back up yet. Install an app, or add a folder in Folder backups.",
+  "Open the backups of {name}": "Open the backups of {name}",
+  "Protected by a schedule": "Protected by a schedule",
+  "Never saved": "Never saved",
+  "No backup yet": "No backup yet",
+  "Last backup: {time}": "Last backup: {time}",
+  "keeps the last {count}": "keeps the last {count}"
 }

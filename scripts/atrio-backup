@@ -41,6 +41,8 @@ SCHEDULES="$STATE/schedules"
 FOLDER_JOBS="$STATE/folder-jobs"
 FOLDER_INDEX="$STATE/folder-backups.json"
 FOLDER_BUCKET="@folders"
+# The backup center's list of apps, with the space their backups use
+OVERVIEW="$STATE/backup-overview.json"
 HEALTH_WAIT="${ATRIO_HEALTH_WAIT:-60}"
 HEALTH_STEADY="${ATRIO_HEALTH_STEADY:-20}"
 # Tailscale: its daemon's local API, and how long a sign-in may take to give its link
@@ -242,7 +244,7 @@ read_request() {
 	rm -f "$REQUEST"
 	case "$ACTION" in
 		scan|backup|restore|delete|destination|forget|schedule|export-settings|import-settings|images|remove-images|check-updates|update-app|ignore-updates|auto-updates|network|disk-test|tailscale) ;;
-		folders|folder-save|folder-backup|folder-restore|folder-delete|folder-remove) ;;
+		folders|overview|folder-save|folder-backup|folder-restore|folder-delete|folder-remove) ;;
 		*) ACTION=""; APP=""; ID=""; fail "Unknown request" ;;
 	esac
 	if ! [[ "$APP" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
@@ -1439,6 +1441,49 @@ write_folder_index() {
 	mv "$out.tmp" "$out"
 }
 
+# The backup center: every installed app with its schedule, last result and the space its backups use,
+# and the state of the backup folder. The folders come from folder-backups.json, written right after.
+# No Docker needed: only the compose files, the schedules and the backup folder are read.
+write_overview() {
+	local out="$OVERVIEW" first=1 file app list count bytes last_time connected=false remote=false free=0
+	DEST="$CONF_DEST"
+	DEST_MOUNT="$CONF_MOUNT"
+	if dest_connected; then
+		connected=true
+		free=$(free_bytes "$DEST")
+		dest_is_remote && remote=true
+	fi
+	{
+		printf '{"time":"%s","dest":"%s","default_dest":"%s","connected":%s,"remote":%s,"free":%s,"apps":[' \
+			"$(date -Iseconds)" "$(json "$DEST")" "$(json "$DEFAULT_DEST")" "$connected" "$remote" "${free:-0}"
+		for file in "$APPS"/*/docker-compose.yml; do
+			[ -f "$file" ] || continue
+			app=$(basename "$(dirname "$file")")
+			[[ "$app" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || continue
+			APP="$app"
+			list=$(all_backups | LC_ALL=C sort -r -t $'\t' -k1,1 | cut -f2-)
+			count=0
+			bytes=0
+			last_time=""
+			if [ -n "$list" ]; then
+				count=$(printf '%s\n' "$list" | wc -l)
+				bytes=$(printf '%s\n' "$list" | sed -n 's/.*"size":\([0-9]*\),"bytes".*/\1/p' | awk '{ s += $1 } END { print s + 0 }')
+				last_time=$(printf '%s\n' "$list" | head -n 1 | sed -n 's/.*"available":[a-z]*,"time":"\([^"]*\)".*/\1/p')
+			fi
+			[ "$first" = 1 ] || printf ','
+			first=0
+			printf '{"app":"%s","count":%s,"bytes":%s,"last_time":"%s",%s}' \
+				"$(json "$app")" "$count" "$bytes" "$(json "$last_time")" "$(schedule_json | sed 's/,"scheduler":true$//')"
+		done
+		printf ']}\n'
+	} > "$out.tmp"
+	APP="atrio"
+	DEST="$CONF_DEST"
+	DEST_MOUNT="$CONF_MOUNT"
+	chmod 644 "$out.tmp"
+	mv "$out.tmp" "$out"
+}
+
 # Adds a folder (FOLDER) or changes one (JOB): its schedule, or EVERY=off for backups by hand only
 do_folder_save() {
 	local file path mount slot
@@ -2514,6 +2559,13 @@ esac
 case "$ACTION" in
 	folders)
 		write_status running scanning
+		write_folder_index
+		write_status done "" ""
+		exit 0
+		;;
+	overview)
+		write_status running scanning
+		write_overview
 		write_folder_index
 		write_status done "" ""
 		exit 0

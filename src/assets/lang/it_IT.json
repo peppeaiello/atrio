@@ -1251,5 +1251,19 @@
   "The notes could not be loaded from GitHub.": "Non è stato possibile caricare le note da GitHub.",
   "Read them on GitHub": "Leggile su GitHub",
   "There are no notes for this version.": "Non ci sono note per questa versione.",
-  "opens in a new tab": "si apre in una nuova scheda"
+  "opens in a new tab": "si apre in una nuova scheda",
+  "Backup center": "Centro backup",
+  "Every app and folder, what is protected and the space the backups use": "Ogni app e cartella, cosa è protetto e lo spazio usato dai backup",
+  "Folders": "Cartelle",
+  "Protected": "Protetti",
+  "{done} of {total}": "{done} su {total}",
+  "Space used": "Spazio usato",
+  "Free in the backup folder": "Libero nella cartella dei backup",
+  "Nothing to back up yet. Install an app, or add a folder in Folder backups.": "Ancora niente da salvare. Installa un'app o aggiungi una cartella in Backup delle cartelle.",
+  "Open the backups of {name}": "Apri i backup di {name}",
+  "Protected by a schedule": "Protetto da una pianificazione",
+  "Never saved": "Mai salvato",
+  "No backup yet": "Nessun backup ancora",
+  "Last backup: {time}": "Ultimo backup: {time}",
+  "keeps the last {count}": "tiene gli ultimi {count}"
 }
