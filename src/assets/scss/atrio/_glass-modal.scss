@@ -420,4 +420,10 @@
         background: rgba(255, 255, 255, 0.08);
         color: var(--atrio-text);
     }
+
+    // Links in a message, such as release notes: readable on the dark glass
+    .media-content a:not(.button) {
+        color: #67e8f9;
+        text-decoration: underline;
+    }
 }

@@ -1355,8 +1355,6 @@ export default {
 .atrio-settings {
 	width: min(32rem, calc(100% - 2rem));
 	gap: 1rem;
-	scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-	scrollbar-width: thin;
 }
 
 .atrio-settings-icon {

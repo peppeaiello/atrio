@@ -3,6 +3,13 @@
 .toast {
 	border: 1px solid $grey-300 !important;
 	padding: 0.75rem 1.25rem;
+
+	// A link in a message (release notes) takes the colour of its text, underlined, on any toast colour
+	a {
+		color: inherit;
+		font-weight: 600;
+		text-decoration: underline;
+	}
 	
 	p,
 	div {

@@ -180,7 +180,8 @@ export default {
 		},
 		onKey(event) {
 			if (!this.open) return
-			if (event.key === 'Escape') this.close()
+			// Escape closes the dialogs on top first (Buefy handles those)
+			if (event.key === 'Escape' && !document.querySelector('.dialog.modal.is-active')) this.close()
 			else if (event.key === 'Tab') trapTab(event, this.$refs.sheet)
 		},
 		message(e) {
@@ -223,7 +224,7 @@ export default {
 				protected: this.$t('Protected by a schedule'),
 				hand: this.$t('By hand only'),
 				never: this.$t('Never saved'),
-				failed: this.$t('Protected by a schedule'),
+				failed: this.$t('Last automatic backup failed'),
 			}[row.state]
 		},
 		when(time) {
@@ -235,7 +236,9 @@ export default {
 		},
 		lastText(row) {
 			if (row.state === 'failed') return this.$t('The automatic backup of {time} failed: {reason}', { time: this.when(row.schedule.last_time), reason: this.$t(row.schedule.last_error) })
-			return row.last ? this.$t('Last backup: {time}', { time: this.when(row.last) }) : this.$t('No backup yet')
+			if (row.last) return this.$t('Last backup: {time}', { time: this.when(row.last) })
+			// "No backups" is already the badge; a schedule that has not run yet says it here
+			return row.state === 'never' ? '' : this.$t('No backup yet')
 		},
 		// Opens the panel that already exists for it
 		go(row) {
@@ -285,15 +288,15 @@ export default {
 
 						<template v-else>
 							<dl class="atrio-center-stats">
-								<div>
+								<div class="atrio-sheet-stat">
 									<dt>{{ $t('Protected') }}</dt>
 									<dd>{{ $t('{done} of {total}', { done: protectedCount, total: rows.length }) }}</dd>
 								</div>
-								<div>
+								<div class="atrio-sheet-stat">
 									<dt>{{ $t('Space used') }}</dt>
 									<dd>{{ renderSize(used) }}</dd>
 								</div>
-								<div>
+								<div class="atrio-sheet-stat">
 									<dt>{{ $t('Free in the backup folder') }}</dt>
 									<dd>{{ connected ? renderSize(free) : '—' }}</dd>
 								</div>
@@ -307,7 +310,7 @@ export default {
 									<h4>{{ section.title }}</h4>
 									<ul class="atrio-folders-list">
 										<li v-for="row in section.list" :key="row.key">
-											<button :aria-label="$t('Open the backups of {name}', { name: row.name })" class="atrio-folders-row" type="button" @click="go(row)">
+											<button class="atrio-folders-row" type="button" @click="go(row)">
 												<img v-if="row.icon" :src="row.icon" alt="" class="atrio-center-app-icon" @error="$event.target.src = $asset('@/assets/img/app/default.svg')">
 												<b-icon v-else :icon="row.missing ? 'folder-alert-outline' : 'folder-outline'" pack="mdi" size="is-20" />
 												<span class="atrio-folders-name">
@@ -315,9 +318,9 @@ export default {
 													<small v-if="row.path" class="is-mono">{{ row.path }}</small>
 													<small>
 														<span :class="['atrio-center-state', `is-${row.state}`]">{{ stateText(row) }}</span>
-														{{ [row.plan, count(row.count), row.bytes ? renderSize(row.bytes) : ''].filter(Boolean).join(' · ') }}
+														{{ [row.plan, row.count ? count(row.count) : '', row.bytes ? renderSize(row.bytes) : ''].filter(Boolean).join(' · ') }}
 													</small>
-													<small :class="{ 'atrio-backups-offline': row.state === 'failed' }">{{ lastText(row) }}</small>
+													<small v-if="lastText(row)" :class="{ 'atrio-backups-damaged': row.state === 'failed' }">{{ lastText(row) }}</small>
 													<small v-if="row.missing" class="atrio-backups-offline">{{ $t('Not there right now: plug in its disk or reconnect it') }}</small>
 												</span>
 												<b-icon icon="chevron-right" pack="mdi" size="is-20" />
@@ -341,10 +344,8 @@ export default {
 	gap: 0.5rem;
 	margin: 0.75rem 0 0.25rem;
 
-	> div {
-		padding: 0.625rem 0.75rem;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 0.75rem;
+	> .atrio-sheet-stat {
+		padding: 0.75rem 0.875rem;
 	}
 
 	dt {
@@ -352,7 +353,9 @@ export default {
 		font-size: 0.75rem;
 	}
 
+	// The values stay on one line when a label wraps
 	dd {
+		margin-top: auto;
 		font-size: 1.0625rem;
 		font-weight: 600;
 	}
@@ -368,8 +371,13 @@ export default {
 
 .atrio-center-state {
 	display: inline-block;
+	max-width: 100%;
 	margin-right: 0.25rem;
 	padding: 0 0.5rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	vertical-align: middle;
+	white-space: nowrap;
 	border-radius: 999px;
 	font-size: 0.75rem;
 	font-weight: 600;
@@ -384,16 +392,20 @@ export default {
 		color: #ddd6fe;
 	}
 
-	&.is-never,
-	&.is-failed {
+	&.is-never {
 		background: rgba(245, 158, 11, 0.18);
 		color: #fcd34d;
+	}
+
+	&.is-failed {
+		background: rgba(248, 113, 113, 0.18);
+		color: #fecaca;
 	}
 }
 
 @media (max-width: 640px) {
 	.atrio-center-stats {
-		grid-template-columns: 1fr;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
 </style>

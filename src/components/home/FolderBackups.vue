@@ -373,7 +373,7 @@ export default {
 											{{ [summary(folder), folder.size >= 0 ? renderSize(folder.size) : '', count(folder.backups.length)].filter(Boolean).join(' · ') }}
 										</small>
 										<small v-if="!folder.present" class="atrio-backups-offline">{{ $t('Not there right now: plug in its disk or reconnect it') }}</small>
-										<small v-else-if="folder.schedule?.last_error" class="atrio-backups-offline">{{ $t('The automatic backup of {time} failed: {reason}', { time: when(folder.schedule.last_time), reason: $t(folder.schedule.last_error) }) }}</small>
+										<small v-else-if="folder.schedule?.last_error" class="atrio-backups-damaged">{{ $t('The automatic backup of {time} failed: {reason}', { time: when(folder.schedule.last_time), reason: $t(folder.schedule.last_error) }) }}</small>
 									</span>
 									<b-icon :icon="expanded === folder.job ? 'chevron-up' : 'chevron-down'" pack="mdi" size="is-20" />
 								</button>
@@ -417,7 +417,7 @@ export default {
 
 									<h4>{{ $t('Saved backups') }}</h4>
 									<div v-if="folder.backups.length" class="atrio-backups-actions">
-										<button :disabled="busy" class="atrio-button is-small" type="button" @click="verify(folder)">{{ $t('Check') }}</button>
+										<button :disabled="busy" class="atrio-button is-small" type="button" @click="verify(folder)">{{ $t('Check the backups') }}</button>
 									</div>
 									<p v-if="!folder.backups.length" class="atrio-config-empty">{{ $t('No backups yet') }}</p>
 									<ul v-else class="atrio-backups-list">
@@ -427,7 +427,7 @@ export default {
 													<strong>{{ when(backup.time) }}</strong>
 													<small>{{ [reason(backup), renderSize(backup.size)].filter(Boolean).join(' · ') }}</small>
 													<small v-if="elsewhere(backup)" class="is-mono">{{ $t('In {folder}', { folder: backup.dest }) }}</small>
-													<small v-if="checkText(folder, backup)" :class="{ 'atrio-backups-offline': checks[checkKey(folder, backup)]?.result === 'damaged' }">{{ checkText(folder, backup) }}</small>
+													<small v-if="checkText(folder, backup)" :class="{ 'atrio-backups-damaged': checks[checkKey(folder, backup)]?.result === 'damaged' }">{{ checkText(folder, backup) }}</small>
 													<small v-if="!backup.available" class="atrio-backups-offline">{{ $t('Not connected: connect it to restore this backup') }}</small>
 												</div>
 												<div v-if="!backup.available" class="atrio-backups-actions">

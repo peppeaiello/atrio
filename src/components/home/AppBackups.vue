@@ -332,7 +332,7 @@ export default {
 
 			<h4>{{ $t('Saved backups') }}</h4>
 			<div v-if="backups.length" class="atrio-backups-actions">
-				<button :disabled="busy" class="atrio-button is-small" type="button" @click="verify">{{ $t('Check') }}</button>
+				<button :disabled="busy" class="atrio-button is-small" type="button" @click="verify">{{ $t('Check the backups') }}</button>
 			</div>
 			<p v-if="index && !backups.length" class="atrio-config-empty">{{ $t('No backups yet') }}</p>
 			<ul v-else class="atrio-backups-list">
@@ -341,7 +341,7 @@ export default {
 						<strong>{{ when(backup.time) }}</strong>
 						<small>{{ [reason(backup), renderSize(backup.size), backup.images].filter(Boolean).join(' · ') }}</small>
 						<small v-if="elsewhere(backup)" class="is-mono">{{ $t('In {folder}', { folder: backup.dest }) }}</small>
-						<small v-if="checkText(backup)" :class="{ 'atrio-backups-offline': isDamaged(backup) }">{{ checkText(backup) }}</small>
+						<small v-if="checkText(backup)" :class="{ 'atrio-backups-damaged': isDamaged(backup) }">{{ checkText(backup) }}</small>
 						<small v-if="!isAvailable(backup)" class="atrio-backups-offline">{{ $t('Not connected: connect it to restore this backup') }}</small>
 					</div>
 					<div v-if="!isAvailable(backup)" class="atrio-backups-actions">
@@ -485,6 +485,11 @@ export default {
 
 .atrio-backups .atrio-backups-offline {
 	color: #fcd34d;
+}
+
+// A damaged backup, a failed automatic one: red, not the amber of "not connected"
+.atrio-backups .atrio-backups-damaged {
+	color: #fecaca;
 }
 
 .atrio-backups-actions {

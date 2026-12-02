@@ -1265,14 +1265,12 @@
   "Space used": "Space used",
   "Free in the backup folder": "Free in the backup folder",
   "Nothing to back up yet. Install an app, or add a folder in Folder backups.": "Nothing to back up yet. Install an app, or add a folder in Folder backups.",
-  "Open the backups of {name}": "Open the backups of {name}",
   "Protected by a schedule": "Protected by a schedule",
   "Never saved": "Never saved",
   "No backup yet": "No backup yet",
   "Last backup: {time}": "Last backup: {time}",
   "keeps the last {count}": "keeps the last {count}",
   "Checking the backups…": "Checking the backups…",
-  "Check": "Check",
   "Damaged, checked {time}: {reason}": "Damaged, checked {time}: {reason}",
   "Checked {time}: fine": "Checked {time}: fine",
   "Could not be checked on {time}: {reason}": "Could not be checked on {time}: {reason}",
@@ -1291,5 +1289,7 @@
   "{count} backups checked": "{count} backups checked",
   "{count} damaged": "{count} damaged",
   "{count} not reachable": "{count} not reachable",
-  "Made by an older Atrio without a signature: it can only be restored from the default backup folder": "Made by an older Atrio without a signature: it can only be restored from the default backup folder"
+  "Made by an older Atrio without a signature: it can only be restored from the default backup folder": "Made by an older Atrio without a signature: it can only be restored from the default backup folder",
+  "Last automatic backup failed": "Last automatic backup failed",
+  "Check the backups": "Check the backups"
 }
