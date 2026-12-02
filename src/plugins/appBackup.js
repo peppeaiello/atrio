@@ -139,6 +139,24 @@ export async function restoreFolder(job, id, mode, from) {
 export const deleteFolderBackup = (job, id, from) => run({ ACTION: 'folder-delete', APP: 'atrio', JOB: job, ID: id, ...(from ? { FROM: from } : {}) })
 export const forgetBackupFolder = (from) => run({ ACTION: 'forget', APP: 'atrio', FROM: from })
 
+// --- Backup center: every app and folder with its backups, schedule and space ------------------------
+
+/** The apps as the server listed them last time: { time, dest, connected, free, apps: [{ app, count, bytes, last_time, schedule }] } | null */
+export function loadOverview() {
+	return readJson(`${STATE}/backup-overview.json`)
+}
+
+/** Reads the apps, and measures the folders again; resolves with both lists. */
+export async function scanOverview() {
+	await run({ ACTION: 'overview', APP: 'atrio' })
+	return { overview: await loadOverview(), folders: await loadFolderIndex() }
+}
+
+/** What the service is doing now, also when it is a scheduled backup: { state, action, app, step } | null */
+export function loadStatus() {
+	return readJson(STATUS)
+}
+
 // --- Settings file: everything needed to set Atrio up again on a new machine ---------------------
 
 // Saved by the CasaOS user service for the account: dashboard, wallpaper, widgets, app order, links

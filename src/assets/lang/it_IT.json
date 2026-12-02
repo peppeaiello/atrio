@@ -1256,5 +1256,19 @@
   "{title} would go from {from} to {to}, a new major version. It may change how the app works or convert its data in a way that cannot be undone, so read the release notes before updating. {link}": "{title} passerebbe da {from} a {to}, una nuova versione maggiore. Può cambiare il funzionamento dell'app o convertire i suoi dati in modo irreversibile: leggi le note di versione prima di aggiornare. {link}",
   "<a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\">Read the release notes</a>": "<a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\">Leggi le note di versione</a>",
   "<a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\">Release notes</a>": "<a href=\"{url}\" target=\"_blank\" rel=\"noopener noreferrer\">Note di versione</a>",
-  "Not updated, a new major version needs your confirmation: {names}. Update them one by one, after reading the release notes.": "Non aggiornate, una nuova versione maggiore richiede la tua conferma: {names}. Aggiornale una alla volta, dopo aver letto le note di versione."
+  "Not updated, a new major version needs your confirmation: {names}. Update them one by one, after reading the release notes.": "Non aggiornate, una nuova versione maggiore richiede la tua conferma: {names}. Aggiornale una alla volta, dopo aver letto le note di versione.",
+  "Backup center": "Centro backup",
+  "Every app and folder, what is protected and the space the backups use": "Ogni app e cartella, cosa è protetto e lo spazio usato dai backup",
+  "Folders": "Cartelle",
+  "Protected": "Protetti",
+  "{done} of {total}": "{done} su {total}",
+  "Space used": "Spazio usato",
+  "Free in the backup folder": "Libero nella cartella dei backup",
+  "Nothing to back up yet. Install an app, or add a folder in Folder backups.": "Ancora niente da salvare. Installa un'app o aggiungi una cartella in Backup delle cartelle.",
+  "Open the backups of {name}": "Apri i backup di {name}",
+  "Protected by a schedule": "Protetto da una pianificazione",
+  "Never saved": "Mai salvato",
+  "No backup yet": "Nessun backup ancora",
+  "Last backup: {time}": "Ultimo backup: {time}",
+  "keeps the last {count}": "tiene gli ultimi {count}"
 }
