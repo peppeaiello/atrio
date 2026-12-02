@@ -524,6 +524,11 @@ export default {
 	h4 {
 		margin: 1rem 0 0.5rem;
 	}
+
+	// A fixed title, unlike an app's name: on a phone it wraps instead of being cut
+	.atrio-sheet-head .atrio-sheet-title h2 {
+		white-space: normal;
+	}
 }
 
 .atrio-folders-icon {

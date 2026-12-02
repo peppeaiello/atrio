@@ -540,6 +540,30 @@ export default {
 	&:focus {
 		outline: none;
 	}
+
+	// A thin bar on the glass, clear of the rounded corners, instead of the browser's own
+	&::-webkit-scrollbar {
+		width: 6px;
+	}
+
+	&::-webkit-scrollbar-track {
+		margin: 1.5rem 0;
+		background: transparent;
+	}
+
+	&::-webkit-scrollbar-thumb {
+		border-radius: 3px;
+		background: rgba(255, 255, 255, 0.18);
+
+		&:hover {
+			background: rgba(255, 255, 255, 0.3);
+		}
+	}
+
+	@supports not selector(::-webkit-scrollbar) {
+		scrollbar-width: thin;
+		scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+	}
 }
 
 .atrio-sheet-head {

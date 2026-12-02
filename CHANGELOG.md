@@ -17,6 +17,8 @@ What changes in each Atrio release. The section for a version is also the text o
 
 - On a phone, jumping to a section of an app's settings (for example Advanced) no longer pushes the panel's header,
   with its close button, off the screen.
+- Side panels have a thin scroll bar that fits the glass instead of the browser's own, and the titles of the backup
+  panels wrap on a phone instead of being cut.
 
 ## 0.1.33 — 2026-12-01
 
