@@ -1775,6 +1775,11 @@ CHECKS="$STATE/backup-checks"
 CHECKS_JSON="$STATE/backup-checks.json"
 VERIFY_LAST="$STATE/backup-verify-last"
 VERIFY_SEEN=""
+# The nightly check goes in slices, so it never keeps the other jobs waiting for long: the backups
+# already looked at in this round, and when the slice ends. A slice also ends when a request from the
+# web UI is waiting; the next run of the timer goes on where it stopped.
+VERIFY_ROUND="$STATE/backup-verify-round"
+VERIFY_ROUND_FILE="" VERIFY_DEADLINE=0 VERIFY_STOPPED=""
 VERIFIED=0 DAMAGED=0 UNREACHED=0
 VERDICT="" WHY=""
 
@@ -1821,9 +1826,9 @@ prune_checks() {
 }
 
 # Reads one backup; leaves the result in VERDICT and, when it is not ok, the reason in WHY.
-# $1: the .info file, $2: the archive
+# $1: the .info file, $2: the archive, $3: "folder" for a folder backup
 verify_archive() {
-	local info="$1" archive="$2" mac sum codes
+	local info="$1" archive="$2" kind="${3:-app}" mac sum codes
 	VERDICT=unreachable
 	WHY=""
 	if ! [ -s "$KEY" ]; then
@@ -1835,11 +1840,22 @@ verify_archive() {
 		WHY="The backup could not be read"
 		return 1
 	fi
-	# Backups made before they were signed have no MAC; the checksum below still holds for them
+	# The same rules as a restore: a backup it would refuse is not fine. Only app backups made before
+	# backups were signed, in the default folder that only root can write, may have no MAC.
 	mac=$(info_value "$info" MAC)
-	if [ -n "$mac" ] && [ "$mac" != "$(info_mac "$info")" ]; then
+	if [ -n "$mac" ]; then
+		if [ "$mac" != "$(info_mac "$info")" ]; then
+			VERDICT=damaged
+			WHY="Changed after it was made, or made on another server"
+			return 1
+		fi
+	elif [ "$kind" = folder ]; then
 		VERDICT=damaged
 		WHY="Changed after it was made, or made on another server"
+		return 1
+	elif [ "$DEST" != "$DEFAULT_DEST" ]; then
+		VERDICT=damaged
+		WHY="Made by an older Atrio without a signature: it can only be restored from the default backup folder"
 		return 1
 	fi
 	sum=$(sha256sum "$archive" 2>/dev/null | cut -d' ' -f1)
@@ -1870,7 +1886,21 @@ verify_archive() {
 
 # $1 key, $2 .info, $3 archive, $4 label, $5 id
 verify_one() {
-	verify_archive "$2" "$3"
+	local kind=app
+	[ -z "$VERIFY_STOPPED" ] || return 0
+	if [ -n "$VERIFY_ROUND_FILE" ]; then
+		grep -Fxq -- "$1" "$VERIFY_ROUND_FILE" 2>/dev/null && return 0
+		if [ -e "$REQUEST" ] || [ "$(date +%s)" -ge "$VERIFY_DEADLINE" ]; then
+			VERIFY_STOPPED=1
+			return 0
+		fi
+		# Noted before it is read: a backup that stops the check is not read again and again
+		printf '%s\n' "$1" >> "$VERIFY_ROUND_FILE"
+	fi
+	case "$1" in "$FOLDER_BUCKET"/*) kind=folder ;; esac
+	# Told to the page as it goes: a long check keeps showing that the service is at work
+	write_status running verifying
+	verify_archive "$2" "$3" "$kind"
 	check_set "$1" "$VERDICT" "$WHY" "$4" "$5"
 }
 
@@ -1967,16 +1997,31 @@ do_verify() {
 		for_each_dest verify_folders_here
 	else
 		[ -z "$ID" ] || fail "Unknown backup"
-		VERIFY_SEEN=$(mktemp) || fail "Could not create a temporary file"
+		if [ -n "$VERIFY_ROUND_FILE" ]; then
+			VERIFY_SEEN="$VERIFY_ROUND_FILE"
+			touch "$VERIFY_SEEN"
+		else
+			VERIFY_SEEN=$(mktemp) || fail "Could not create a temporary file"
+		fi
 		verify_apps ""
 		for_each_dest verify_folders_here
-		prune_checks
-		rm -f "${VERIFY_SEEN:?}"
+		if [ -z "$VERIFY_STOPPED" ]; then
+			prune_checks
+			rm -f "${VERIFY_SEEN:?}"
+			[ -z "$VERIFY_ROUND_FILE" ] || date +%s > "$VERIFY_LAST"
+		elif [ -z "$VERIFY_ROUND_FILE" ]; then
+			rm -f "${VERIFY_SEEN:?}"
+		fi
 		VERIFY_SEEN=""
 	fi
 	[ -z "$ID" ] || [ $((VERIFIED + DAMAGED + UNREACHED)) -gt 0 ] || fail "Unknown backup"
 	write_checks_json
-	write_status done "" ""
+	# A slice that stopped is not a finished check: nothing goes to Activity until the round ends
+	if [ -n "$VERIFY_STOPPED" ]; then
+		write_status idle "" ""
+	else
+		write_status done "" ""
+	fi
 }
 
 # Run by the timer: everything is checked about once a week, at night, one backup after the other.
@@ -1986,17 +2031,30 @@ run_verify_schedule() {
 	[ -s "$KEY" ] || return 0
 	now=$(date +%s)
 	last=$(cat "$VERIFY_LAST" 2>/dev/null)
-	[[ "$last" =~ ^[0-9]+$ ]] || last=0
-	[ $((now - last)) -ge "${ATRIO_VERIFY_EVERY:-601200}" ] || return 0
+	# The first time, the count starts now: a server that is off at night then checks after ten days
+	if ! [[ "$last" =~ ^[0-9]+$ ]]; then
+		printf '%s\n' "$now" > "$VERIFY_LAST"
+		return 0
+	fi
+	# A round that goes on: started a week after the last one ended, or more
+	if ! [ -f "$VERIFY_ROUND" ]; then
+		[ $((now - last)) -ge "${ATRIO_VERIFY_EVERY:-601200}" ] || return 0
+	elif [ $((now - $(stat -c %Y "$VERIFY_ROUND"))) -ge 604800 ]; then
+		# Not one backup looked at for a week (the server is never on at night, or a backup that hangs):
+		# this round is given up, the next starts in a week
+		rm -f "$VERIFY_ROUND"
+		printf '%s\n' "$now" > "$VERIFY_LAST"
+		return 0
+	fi
 	hour=$((10#$(date +%H)))
 	if [ -z "${ATRIO_VERIFY_ANYTIME:-}" ] && { [ "$hour" -lt 2 ] || [ "$hour" -ge 6 ]; }; then
-		[ "$last" -gt 0 ] && [ $((now - last)) -ge 864000 ] || return 0
+		[ $((now - last)) -ge 864000 ] || return 0
 	fi
-	# Taken as done either way: a check that stops is not started again every 15 minutes
-	printf '%s\n' "$now" > "$VERIFY_LAST"
 	# In a subshell: a backup folder that is not valid any more ends only this
 	(
 		ACTION=verify APP=atrio JOB="" ID="" FROM=""
+		VERIFY_ROUND_FILE="$VERIFY_ROUND"
+		VERIFY_DEADLINE=$(( now + ${ATRIO_VERIFY_SLICE:-600} ))
 		read_conf
 		write_status running verifying
 		do_verify
@@ -2605,6 +2663,34 @@ do_update_app() {
 	[ "$BAD_IMAGE" = 0 ] || fail "The App Store's version does not match this app, it was not changed"
 	[ "${#NEW_IMAGES[@]}" -gt 0 ] && set_images "$next"
 	require_dest
+	# The images the app runs now, by id: a pull of the same tag (latest) moves the tag to the new
+	# image, and going back must put it on the old one again
+	OLD_IMAGES=()
+	local cid image_ref image_id
+	while read -r cid; do
+		read -r image_ref image_id < <(docker inspect -f '{{.Config.Image}} {{.Image}}' "$cid" 2>/dev/null)
+		[ -n "$image_ref" ] && [[ "$image_id" =~ ^sha256:[0-9a-f]+$ ]] && OLD_IMAGES+=("$image_ref=$image_id")
+	done < <(docker ps -aq --filter "label=com.docker.compose.project=$APP" 2>/dev/null)
+	# The nightly run does not take a new major version on its own, when the image says what it is.
+	# It is found out before the backup, which stops the app: a refused update leaves the app running
+	# and the backups as they were. The tags go back to the old images; by hand it can still be updated.
+	if [ "$AUTO_RUN" = 1 ] && [ "${#NEW_IMAGES[@]}" -eq 0 ]; then
+		write_status running pulling
+		compose pull >/dev/null 2>&1 || fail "The new version could not be downloaded, the app was not changed"
+		local jump item
+		jump=$(major_jump_after_pull) || jump=""
+		# Until the backup is made, the tags stay on the images the app runs: if anything stops before,
+		# a restart of the app does not take the new version without a backup. The pull after the
+		# backup only moves them again, the layers are already here.
+		for item in ${OLD_IMAGES[@]+"${OLD_IMAGES[@]}"}; do
+			docker tag "${item#*=}" "${item%%=*}" >/dev/null 2>&1
+		done
+		if [ -n "$jump" ]; then
+			# The same images are not looked at again every night
+			[ -n "${ATRIO_BACKUP_RESULT:-}" ] && : > "$ATRIO_BACKUP_RESULT.not-started"
+			fail "A new major version is out ($jump): it needs your confirmation, so the app was not changed. Read the release notes, then update it from Atrio"
+		fi
+	fi
 	mapfile -t folders < <(backup_folders)
 	make_archive before-update ${folders[@]+"${folders[@]}"}
 	ID="$LAST_ID"
@@ -2615,31 +2701,10 @@ do_update_app() {
 	local before="$compose_file.atrio-before-update"
 	cp -p "$compose_file" "$before" || fail "The new version could not be downloaded, the app was not changed"
 	[ -f "$next" ] && mv "$next" "$compose_file"
-	# The images the app runs now, by id: a pull of the same tag (latest) moves the tag to the new
-	# image, and going back must put it on the old one again
-	OLD_IMAGES=()
-	local cid image_ref image_id
-	while read -r cid; do
-		read -r image_ref image_id < <(docker inspect -f '{{.Config.Image}} {{.Image}}' "$cid" 2>/dev/null)
-		[ -n "$image_ref" ] && [[ "$image_id" =~ ^sha256:[0-9a-f]+$ ]] && OLD_IMAGES+=("$image_ref=$image_id")
-	done < <(docker ps -aq --filter "label=com.docker.compose.project=$APP" 2>/dev/null)
 	write_status running pulling
 	if ! compose pull >/dev/null 2>&1; then
 		mv "$before" "$compose_file"
 		fail "The new version could not be downloaded, the app was not changed"
-	fi
-	# The nightly run does not take a new major version on its own, when the image says what it is.
-	# The tags go back to the old images, which keeps the app as it was; by hand it can still be updated.
-	local jump
-	if [ "$AUTO_RUN" = 1 ] && [ "${#NEW_IMAGES[@]}" -eq 0 ] && jump=$(major_jump_after_pull); then
-		local item
-		for item in ${OLD_IMAGES[@]+"${OLD_IMAGES[@]}"}; do
-			docker tag "${item#*=}" "${item%%=*}" >/dev/null 2>&1
-		done
-		mv "$before" "$compose_file"
-		# The same images are not looked at again every night
-		[ -n "${ATRIO_BACKUP_RESULT:-}" ] && : > "$ATRIO_BACKUP_RESULT.not-started"
-		fail "A new major version is out ($jump): it needs your confirmation, so the app was not changed. Read the release notes, then update it from Atrio"
 	fi
 	write_status running recreating
 	# A stopped app gets the new version but stays stopped

@@ -120,20 +120,64 @@ request ACTION=delete APP=web "ID=$good"
 request ACTION=verify APP=atrio
 check "a deleted backup leaves the list" test -z "$(result_of "web/$good")"
 
-# The timer: once a week, at night
-rm -f "$checks" "$json" "$ATRIO_STATE/backup-verify-last"
-bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+# Unsigned backups: the same rules as a restore. An app backup made before backups were signed is
+# fine in the default folder, which only root can write; a folder backup is always signed.
+request ACTION=backup APP=web "FOLDER=$ATRIO_APPDATA/web/config"
+old="$ID"
+sed -i '/^MAC=/d' "$dest/$old.info"
+request ACTION=verify APP=web "ID=$old"
+check "an old unsigned app backup in the default folder is ok" is "$(result_of "web/$old")" ok
+echo "second" > "$photos/2026/b.txt"
+request ACTION=folder-backup APP=atrio "JOB=$job"
+unsigned="$ID"
+sed -i '/^MAC=/d' "$ATRIO_BACKUP_DEST/@folders/$job/$unsigned.info"
+request ACTION=verify APP=atrio "JOB=$job" "ID=$unsigned"
+check "a folder backup without its signature is damaged" is "$(result_of "@folders/$job/$unsigned")" damaged
+
+# The timer: once a week, at night, in slices
+last="$ATRIO_STATE/backup-verify-last"
+round="$ATRIO_STATE/backup-verify-round"
+rm -f "$checks" "$json" "$last" "$round"
+ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+check "the first run only starts the count" test ! -e "$checks"
+check "it notes when" test -s "$last"
+ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+check "nothing is checked the same week" test ! -e "$checks"
+echo $(( $(date +%s) - 700000 )) > "$last"
 if [ "$(date +%H)" -ge 2 ] && [ "$(date +%H)" -lt 6 ]; then night=1; else night=0; fi
-[ "$night" = 1 ] || check "by day, nothing is checked" test ! -e "$checks"
+if [ "$night" = 0 ]; then
+	bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+	check "by day, nothing is checked" test ! -e "$checks"
+fi
+
+# A slice with no time left: the round stays open and is not taken as done
+logged() { grep -c "	verify	ok	" "$ATRIO_STATE/activity.log"; }
+# Backups read in this round (a folder that is not connected is noted as such on every run)
+read_ones() { grep -cE "	(ok|damaged)	" "$checks" 2>/dev/null; }
+before=$(logged)
+ATRIO_VERIFY_ANYTIME=1 ATRIO_VERIFY_SLICE=0 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+check "a slice with no time left checks nothing" is "$(read_ones)" 0
+check "the round stays open" test -e "$round"
+check "and is not taken as done" test "$(cat "$last")" -lt $(( $(date +%s) - 600000 ))
+check "a slice that stops is not logged as a check" is "$(logged)" "$before"
+# A backup already looked at in this round is not read again
+echo "web/$cut_id" >> "$round"
 ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
-check "the timer checks every backup" test -s "$checks"
-check "it notes when" test -s "$ATRIO_STATE/backup-verify-last"
+check "the next run goes on with the others" is "$(result_of "web/$changed")" damaged
+check "without reading again the ones already done" test -z "$(result_of "web/$cut_id")"
+check "the round ends" test ! -e "$round"
+check "and its end is noted" test "$(cat "$last")" -ge $(( $(date +%s) - 100 ))
 check "and writes the summary" test -s "$json"
+check "a finished round is logged" is "$(logged)" $((before + 1))
+
+# A request from the web UI ends the slice
 rm -f "$checks"
+echo $(( $(date +%s) - 700000 )) > "$last"
+echo "ACTION=folders" > "$ATRIO_STATE/backup-request"
 ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
-check "but not again the same week" test ! -e "$checks"
-echo $(( $(date +%s) - 700000 )) > "$ATRIO_STATE/backup-verify-last"
+check "a waiting request stops the check" is "$(read_ones)" 0
+rm -f "$ATRIO_STATE/backup-request"
 ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
-check "a week later it does" test -s "$checks"
+check "and it goes on at the next run" test "$(read_ones)" -gt 0
 
 finish

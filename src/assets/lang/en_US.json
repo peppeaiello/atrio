@@ -1286,5 +1286,10 @@
   "The archive is incomplete or damaged": "The archive is incomplete or damaged",
   "The archive cannot be decrypted and read to the end": "The archive cannot be decrypted and read to the end",
   "This backup was made by a newer Atrio": "This backup was made by a newer Atrio",
-  "The backup folder is not connected": "The backup folder is not connected"
+  "The backup folder is not connected": "The backup folder is not connected",
+  "Backups could not be checked: {detail}": "Backups could not be checked: {detail}",
+  "{count} backups checked": "{count} backups checked",
+  "{count} damaged": "{count} damaged",
+  "{count} not reachable": "{count} not reachable",
+  "Made by an older Atrio without a signature: it can only be restored from the default backup folder": "Made by an older Atrio without a signature: it can only be restored from the default backup folder"
 }

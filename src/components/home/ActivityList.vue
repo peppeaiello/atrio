@@ -38,6 +38,8 @@ const ACTIONS = {
 	'import-settings': ['upload-outline', 'Settings loaded from a file', 'Settings could not be loaded: {detail}'],
 	'atrio-update': ['update', 'Atrio {detail} installed'],
 	'tailscale': ['vpn', '{detail}', '{detail}'],
+	// Backup checks: "<fine> <damaged> <not reachable>"; {app} is the app or folder, or nothing for all
+	'verify': ['shield-check-outline', '{detail}', 'Backups could not be checked: {detail}'],
 }
 
 export default {
@@ -157,6 +159,15 @@ export default {
 				case 'app-down': {
 					const what = { 'restarting': 'Keeps restarting', 'crashed': 'Stopped on its own', 'unhealthy': 'Not healthy', 'no-answer': 'Not answering' }[words[0]]
 					return what ? this.$t(what).toLowerCase() + (words[0] === 'crashed' && words[1] ? ` (${words[1]})` : '') : event.detail
+				}
+				case 'verify': {
+					if (event.result === 'error') return this.$t(event.detail)
+					const [fine, damaged, unreached] = words.map((word) => Number(word) || 0)
+					const parts = [this.$t('{count} backups checked', { count: fine + damaged + unreached })]
+					if (damaged) parts.push(this.$t('{count} damaged', { count: damaged }))
+					if (unreached) parts.push(this.$t('{count} not reachable', { count: unreached }))
+					const summary = parts.join(', ')
+					return event.app ? `${this.title(event)}: ${summary}` : summary
 				}
 				default: return event.result === 'error' ? this.$t(event.detail) : event.detail
 			}

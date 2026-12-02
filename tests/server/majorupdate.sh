@@ -25,8 +25,12 @@ bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
 request ACTION=check-updates APP=web
 check "the source of the project is in the check, as a plain address" has "$ATRIO_STATE/updates.json" '"source":"https://github.com/nginx/nginx"'
 
+first=$(count_backups web)
+: > "$FAKE_DOCKER/calls.log"
 night
 check "a new major version is not taken at night" is "$(image)" sha256:aaaa
+check "and is found before the backup, so none is made" is "$(count_backups web)" "$first"
+check "and the app is never stopped" test "$(grep -c '^stop' "$FAKE_DOCKER/calls.log")" -eq 0
 check "the tag goes back to the running image" is "$(docker_query "[i['id'] for i in state['images'] if 'nginx:1.0' in i['tags']][0]")" sha256:aaaa
 check "the result says it needs a confirmation" has "$ATRIO_STATE/auto-update-results" "A new major version is out (1.27.3 → 2.0.0)"
 check "as an error, for the alert" is "$(cut -f3 "$ATRIO_STATE/auto-update-results")" error
