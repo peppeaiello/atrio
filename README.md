@@ -35,18 +35,24 @@ its respective owners.
 - **App Store** with search first, categories and authors as chips, a clear installed state, and install progress
   right in the app grid.
 - **A panel for every app**: open, restart, stop, update; overview, logs, terminal, settings and backups as tabs.
-  Install and settings forms in sections, with errors that say what to type.
+  Install and settings forms in sections, with errors that say what to type, or the Compose file itself,
+  checked as you type.
 - **Backups for each app**: its settings and the folders you choose, to another disk, a USB drive, a network folder
   or a cloud drive connected in Files, by hand or automatically every day or week. Going back takes one click, and
   an update saves a backup first. Backups are encrypted and signed with a key that stays on the server.
+- **Folder backups** with the same schedules and keep counts, restored as a copy or in place.
+- **Backup center**: every app and folder on one page, whether a schedule protects it, its last backup and the space
+  used. Once a week the backups are read and decrypted to check them, with an alert if one is damaged.
 - **Updates without fear**: new versions are found even for apps on `latest`, a backup is saved first, and the app
   goes back to its old version if it does not start again. Apps you choose can update on their own at night.
+  Before a jump to a new major version Atrio asks first and links the release notes.
 - **Many apps at once**: select apps and start, stop, restart or update them together.
 - **Hardware details**: machine, BIOS, processor, memory and every sensor the machine reports, with the history of
   processor, memory, network and temperatures over 24 hours or 7 days.
 - **Disk health**: a plain verdict from each disk's SMART data, temperature and wear, short self-tests every week and
   long ones every month at night, and a warning before a disk fails.
 - **Network detail**: which apps are downloading or uploading right now, and their totals over 24 hours.
+- **Tailscale** from the settings: turn it on, sign in with a link or a QR code, and reach Atrio from anywhere.
 - **App health**: a dot on the tile and an alert when an app stops answering.
 - **Notifications** for installs, updates, a disk almost full or unhealthy, and a hot processor, also as push
   alerts to your phone through ntfy, Gotify or Apprise, even when Atrio is closed, with quiet hours and your own
@@ -56,7 +62,8 @@ its respective owners.
 - **One console** for the logs and terminals of the server and every app.
 - **Widgets your way**: show, hide and reorder them, and add any web page of your network.
 - **Command palette** (`Ctrl K`) to reach apps, actions and settings from the keyboard.
-- **Updates in one click**, a progress screen, and Atrio back on its own after a CasaOS update.
+- **Updates in one click**, a progress screen, what's new after each update, and Atrio back on its own after a
+  CasaOS update.
 - **Works on phones**, and can be added to the home screen as an app (over HTTPS).
 
 <table>
