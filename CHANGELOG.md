@@ -8,8 +8,8 @@ What changes in each Atrio release. The section for a version is also the text o
 
 - **What fills the disk**: for each disk, the space taken by app images (and the part no app uses), Docker's build
   cache, each app's data and logs, Atrio's backups and the largest folders under /DATA and the other data disks. The
-  server reads it at low priority, gives up on a folder that takes too long and never reads network folders; the
-  result is kept with its date and read again on request. From the Storage widget, Settings → Storage and the
+  server reads it at low priority and on its own, so backups and updates never wait for it; it gives up on a folder
+  that takes too long and never reads network folders. The result is kept with its date and read again on request. From the Storage widget, Settings → Storage and the
   command palette.
 - A guided cleanup there, each step asked first: remove the unused images, clear the build cache, and empty the log
   of an app whose logs grew very large while it keeps running. Old backups and big folders link to the backup center

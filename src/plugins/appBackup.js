@@ -648,7 +648,10 @@ export function loadDiskUsage() {
 	return readJson(`${STATE}/disk-usage.json`)
 }
 
-/** Reads every disk again (minutes on big disks), or only the disks and Docker with `quick`. */
+/**
+ * Reads the disks and Docker again with `quick`; otherwise starts reading every disk on the server, which goes
+ * on by itself (minutes on big disks) while other requests are served: the result says `scanning` until done.
+ */
 export async function scanDiskUsage(quick = false) {
 	await run({ ACTION: quick ? 'disk-usage-quick' : 'disk-usage', APP: 'atrio' })
 	return loadDiskUsage()

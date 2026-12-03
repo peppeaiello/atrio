@@ -3210,8 +3210,13 @@ du_quick() {
 					"Build Cache") cache="$total"; cache_free="$reclaim" ;;
 				esac
 			done < <(du_docker_df)
-			# The images no container and no installed app uses, as remove-images sees them
+			# The images no container and no installed app uses, as remove-images sees them. Written aside
+			# and moved in place: a cleanup under the backup lock can write the same list meanwhile.
+			local list="$IMAGES_INDEX"
+			IMAGES_INDEX="$list.$$"
 			write_images
+			IMAGES_INDEX="$list"
+			mv "$IMAGES_INDEX.$$" "$IMAGES_INDEX" 2>/dev/null
 			unused=$(sed -n 's/.*"total":\([0-9]*\).*/\1/p' "$IMAGES_INDEX")
 			unused_count=$(grep -o '"id":"' "$IMAGES_INDEX" | wc -l)
 			dmount=$(du_mount_of "$root")
@@ -3231,8 +3236,8 @@ du_quick() {
 		else
 			printf ',"docker":{"available":false},"logs":[]'
 		fi
-	} > "$DU_PARTS/quick.tmp"
-	mv "$DU_PARTS/quick.tmp" "$DU_PARTS/quick"
+	} > "$DU_PARTS/quick.$$"
+	mv "$DU_PARTS/quick.$$" "$DU_PARTS/quick"
 }
 
 # "path<tab>bytes<tab>why" for the entries of a folder listing ("bytes<tab>path" lines of du), largest first
@@ -3355,8 +3360,8 @@ du_folders() {
 					grand=$(printf '%s\n' "$out" | sed '$d' | sort -t$'\t' -k1,1nr | head -n 5 | awk -F'\t' '{ printf "%s%s:%s", (NR > 1 ? "\036" : ""), $1, $2 }')
 					printf '%s\037%s\037\037%s\n' "$child" "${size:-0}" "$grand"
 				done < <(timeout -k 5 20 find "$root" -mindepth 1 -maxdepth 1 ! -name $'*\n*' 2>/dev/null)
-			} > "$DU_PARTS/children"
-			total=$(awk -F'\037' '$2 > 0 { sum += $2 } END { printf "%.0f", sum }' "$DU_PARTS/children")
+			} > "$DU_PARTS/children.$$"
+			total=$(awk -F'\037' '$2 > 0 { sum += $2 } END { printf "%.0f", sum }' "$DU_PARTS/children.$$")
 			du_entry_json "$root" "$total" 0 ""
 			# Read ones largest first, then the ones that were not read
 			while IFS=$'\037' read -r child size why grand; do
@@ -3370,8 +3375,8 @@ du_folders() {
 						du_entry_json "${path#*:}" "${path%%:*}" 2 ""
 					done < <(printf '%s\n' "$grand" | tr '\036' '\n')
 				fi
-			done < <({ awk -F'\037' '$2 >= 0' "$DU_PARTS/children" | sort -t$'\037' -k2,2nr | head -n "$DU_TOP"; awk -F'\037' '$2 < 0' "$DU_PARTS/children"; })
-			rm -f "$DU_PARTS/children"
+			done < <({ awk -F'\037' '$2 >= 0' "$DU_PARTS/children.$$" | sort -t$'\037' -k2,2nr | head -n "$DU_TOP"; awk -F'\037' '$2 < 0' "$DU_PARTS/children.$$"; })
+			rm -f "$DU_PARTS/children.$$"
 		done < <(printf '%s\n' ${roots[@]+"${roots[@]}"} | sort -u)
 		printf '],"partial":%s' "$DU_PARTIAL"
 	} > "$DU_PARTS/folders.tmp"
@@ -3381,11 +3386,74 @@ du_folders() {
 # disk-usage.json from its two parts, replaced in one step: the web UI never reads half of it
 du_write() {
 	local folders='"time":"","apps":[],"backups":[],"folders":[],"partial":false'
+	local quick='"quick_time":"","disks":[],"docker":{"available":false},"logs":[]'
+	local scanning=false started=""
 	[ -s "$DU_PARTS/folders" ] && folders=$(cat "$DU_PARTS/folders")
-	[ -s "$DU_PARTS/quick" ] || return 0
-	printf '{%s,%s}\n' "$(cat "$DU_PARTS/quick")" "$folders" > "$DU_JSON.tmp"
-	chmod 644 "$DU_JSON.tmp"
-	mv "$DU_JSON.tmp" "$DU_JSON"
+	[ -s "$DU_PARTS/quick" ] && quick=$(cat "$DU_PARTS/quick")
+	if du_scan_running; then
+		scanning=true
+		started=$(cat "$DU_PARTS/started" 2>/dev/null)
+	fi
+	mkdir -p "$DU_PARTS"
+	printf '{%s,%s,"scanning":%s,"scan_started":"%s"}\n' "$quick" "$folders" "$scanning" "$(json "$started")" > "$DU_JSON.$$"
+	chmod 644 "$DU_JSON.$$"
+	mv "$DU_JSON.$$" "$DU_JSON"
+}
+
+# The full scan runs on its own, outside the backup lock: it only reads, and it can take minutes, while
+# backups, restores and updates must not wait for it. One at a time, by an flock on DU_LOCK, which the
+# kernel lets go when the scan ends in any way (killed, a restart): a lock file left behind holds nothing.
+DU_LOCK="$STATE/disk-usage.lock"
+du_scan_running() {
+	[ -f "$DU_LOCK" ] || return 1
+	! flock -n "$DU_LOCK" true 2>/dev/null
+}
+
+# Started by do_disk_usage, as `atrio-backup --disk-scan`
+du_scan_child() {
+	# Nothing here may touch the status of the request being served, nor what the backups clean up on exit
+	write_status() { :; }
+	fail() { exit 1; }
+	trap - EXIT
+	trap 'exit 143' TERM INT HUP
+	exec 8>"$DU_LOCK"
+	flock -n 8 || exit 0
+	ACTION=disk-usage
+	APP=atrio
+	read_conf
+	mkdir -p "$DU_PARTS"
+	date -Iseconds > "$DU_PARTS/started"
+	du_write
+	du_low_priority
+	du_quick
+	du_folders
+	# Let go first, so that the result says the scan is over
+	exec 8>&-
+	du_write
+}
+
+# Starts the scan and returns: "started", or "running" when one is already going on
+du_start_scan() {
+	local waited=0
+	if du_scan_running; then
+		write_status done "" running
+		return 0
+	fi
+	# The service is a oneshot unit: systemd stops what is left in it when this run ends, so the scan
+	# gets a unit of its own. Elsewhere (the tests) it is a process of its own.
+	if [ -n "${INVOCATION_ID:-}" ] && command -v systemd-run >/dev/null; then
+		systemd-run --quiet --collect --unit="atrio-disk-scan-$$" --setenv=ATRIO_BACKUP_LOCKED=1 \
+			--property=Nice=19 --property=IOSchedulingClass=idle "$(readlink -f "$0")" --disk-scan >/dev/null 2>&1 \
+			|| fail "The disks could not be read"
+	else
+		ATRIO_BACKUP_LOCKED=1 setsid bash "$0" --disk-scan </dev/null >/dev/null 2>&1 9>&- &
+	fi
+	# Until it holds its lock, so that the next look at the result sees it running
+	until du_scan_running || [ "$waited" -ge 10 ]; do
+		sleep 0.5
+		waited=$((waited + 1))
+	done
+	write_status done "" started
 }
 
 # The scan reads every folder: it must not slow the apps down
@@ -3440,14 +3508,7 @@ do_disk_trim_logs() {
 
 do_disk_usage() {
 	case "$ACTION" in
-		disk-usage)
-			write_status running scanning
-			du_low_priority
-			du_quick
-			du_folders
-			du_write
-			write_status done "" ""
-			;;
+		disk-usage) du_start_scan ;;
 		disk-usage-quick)
 			write_status running scanning
 			du_quick
@@ -3497,6 +3558,10 @@ case "${1:-}" in
 		rm -rf "$STAGE"
 		write_status running preparing
 		do_folder_backup
+		exit 0
+		;;
+	--disk-scan)
+		du_scan_child
 		exit 0
 		;;
 	--auto-update-app)

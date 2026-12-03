@@ -11,6 +11,8 @@ import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { backupRun, backupsInstalled, escapeHtml, lastUnusedImages, loadDiskUsage, pruneBuildCache, removeImages, scanDiskUsage, trimAppLogs } from '@/plugins/appBackup'
 import { cleanup, groupByDisk, isOld, networkFolders, share } from '@/plugins/diskUsage'
 
+// How often the result is read again while the server reads the disks
+const POLL_MS = 3000
 // Folders Files can open
 const BROWSABLE = /^\/(DATA|media|mnt)(\/|$)/
 
@@ -34,6 +36,10 @@ export default {
 		busy() {
 			return this.scanning || Boolean(this.working) || Boolean(this.run.app)
 		},
+		// The server is reading the disks: asked from here now, or still going on since earlier
+		reading() {
+			return (this.scanning && !this.working) || Boolean(this.usage?.scanning)
+		},
 		old() {
 			return isOld(this.usage)
 		},
@@ -52,6 +58,7 @@ export default {
 	beforeUnmount() {
 		this.$EventBus.$off('atrio:open-disk-usage', this.show)
 		window.removeEventListener('keydown', this.onKey)
+		clearTimeout(this.timer)
 	},
 	methods: {
 		size(bytes) {
@@ -71,9 +78,21 @@ export default {
 			// The last scan right away; a first scan only when there is none (it can take minutes)
 			this.usage = await loadDiskUsage()
 			if (!this.usage) this.scan()
+			else this.follow()
+		},
+		// The full scan runs on the server by itself: its result is read again until it is over
+		follow() {
+			clearTimeout(this.timer)
+			if (!this.open || !this.usage?.scanning) return
+			this.timer = setTimeout(async () => {
+				const usage = await loadDiskUsage()
+				if (usage) this.usage = usage
+				this.follow()
+			}, POLL_MS)
 		},
 		close() {
 			this.open = false
+			clearTimeout(this.timer)
 			this.$nextTick(() => restoreFocus(this.returnFocus))
 		},
 		onKey(event) {
@@ -107,6 +126,7 @@ export default {
 			this.error = ''
 			try {
 				this.usage = await scanDiskUsage(quick)
+				this.follow()
 			}
 			catch (e) {
 				this.error = this.message(e)
@@ -233,15 +253,15 @@ export default {
 
 					<template v-else>
 						<div class="atrio-space-when">
-							<span v-if="scanning && !working">{{ $t('Reading the disks at low priority… On big disks this takes a few minutes.') }}</span>
+							<span v-if="reading">{{ $t('Reading the disks at low priority… On big disks this takes a few minutes.') }}</span>
 							<span v-else-if="usage?.time" :class="{ 'is-old': old }">{{ $t('Read on {time}', { time: when(usage.time) }) }}<template v-if="usage.partial"> · {{ $t('not finished in time: some folders are missing') }}</template></span>
 							<span v-else-if="usage">{{ $t('The folders have not been read yet.') }}</span>
-							<button :disabled="busy" class="atrio-button is-small" type="button" @click="scan(false)">
-								<b-icon icon="refresh" pack="mdi" size="is-16" />{{ scanning && !working ? $t('Reading…') : usage ? $t('Read again') : $t('Read the disks') }}
+							<button :disabled="busy || reading" class="atrio-button is-small" type="button" @click="scan(false)">
+								<b-icon icon="refresh" pack="mdi" size="is-16" />{{ reading ? $t('Reading…') : usage ? $t('Read again') : $t('Read the disks') }}
 							</button>
 						</div>
 						<p v-if="error" class="atrio-space-error" role="alert">{{ error }}</p>
-						<p v-if="!usage && !scanning" class="atrio-config-empty">{{ $t('Nothing read yet.') }}</p>
+						<p v-if="!usage && !reading" class="atrio-config-empty">{{ $t('Nothing read yet.') }}</p>
 
 						<section v-for="disk in disks" :key="disk.mount" class="atrio-space-disk">
 							<div class="atrio-space-disk-head">

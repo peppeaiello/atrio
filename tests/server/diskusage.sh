@@ -5,7 +5,7 @@
 . "$(dirname "$0")/lib.sh"
 sandbox
 add_app photos immich:2 sha256:pppp
-export ATRIO_DATA_ROOT="$ATRIO_APPDATA" ATRIO_DU_WAIT=2 ATRIO_MOUNTS="$SB/mounts"
+export ATRIO_DATA_ROOT="$ATRIO_APPDATA" ATRIO_DU_WAIT=4 ATRIO_MOUNTS="$SB/mounts"
 USAGE="$ATRIO_STATE/disk-usage.json"
 
 # A folder both apps use, a big one, one that never answers, a network share and a second disk
@@ -52,10 +52,37 @@ folder() {
 	q "[f['$2'] for f in u['folders'] if f['path'] == '$1'][0]"
 }
 
+# Waits for the scan running on its own to end (60 seconds at most)
+scan_done() {
+	local i
+	for i in $(seq 120); do
+		[ -f "$USAGE" ] && [ "$(q "u['scanning']")" = False ] && return 0
+		sleep 0.5
+	done
+	return 1
+}
+LOCK="$ATRIO_STATE/disk-usage.lock"
+holds_lock() { ! flock -n "$LOCK" true; }
+
+# A lock file left by a scan that was killed (a restart) holds nothing
+: > "$LOCK"
 started=$SECONDS
 request ACTION=disk-usage APP=atrio
+check "the scan starts, also with a lock file left behind" is "$STATE_ $MESSAGE" "done started"
+check "and the request returns at once" test $((SECONDS - started)) -lt 3
+check "the result says it is running" is "$(q "u['scanning']"), $(q "bool(u['scan_started'])")" "True, True"
+check "it holds its own lock" holds_lock
+check "not the one of the backups" flock -n "$ATRIO_STATE/backup.lock" true
+request ACTION=disk-usage APP=atrio
+check "a second scan meanwhile is not started" is "$STATE_ $MESSAGE" "done running"
+request ACTION=backup APP=web
+check "a backup is made while the scan runs" is "$STATE_" done
+check "the scan was still running then" holds_lock
+request ACTION=disk-usage-quick APP=atrio
+check "a quick refresh meanwhile keeps saying it runs" is "$(q "u['scanning']")" True
+check "the scan finishes" scan_done
 took=$((SECONDS - started))
-check "the scan finishes" is "$STATE_" done
+check "and lets go of its lock" flock -n "$LOCK" true
 check "its result is valid JSON" q 'True'
 check "with the time it was read" is "$(q "u['time'][:2]")" 20
 check "the disks are listed" is "$(q "sorted(d['mount'] for d in u['disks'])")" "['/', '$ATRIO_APPDATA/usb']"
@@ -88,6 +115,7 @@ check "the scan is complete" is "$(q "u['partial']")" False
 check "looking changes nothing in Docker" lacks "$FAKE_DOCKER/calls.log" "prune"
 check "no image is removed" lacks "$FAKE_DOCKER/calls.log" "image rm"
 check "logs are left as they are" is "$(stat -c %s "$FAKE_DOCKER/containers/c-web/c-web-json.log")" 3000
+check "the scan never touched the status of the requests" lacks "$ATRIO_STATE/backup-status.json" '"action":"disk-usage","app":"atrio","id":"","step":"scanning"'
 check "looking is not logged" lacks "$ATRIO_STATE/activity.log" "disk-"
 
 # The result stays: the quick refresh after a cleanup keeps the folders and their time
@@ -104,7 +132,7 @@ check "without a scan before, the folders are empty" is "$(q "u['time'], u['fold
 
 # Out of time: what was not read is marked, the result still written
 ATRIO_DU_LIMIT=0 request ACTION=disk-usage APP=atrio
-check "a scan out of time still finishes" is "$STATE_" done
+check "a scan out of time still finishes" scan_done
 check "and says it is partial" is "$(q "u['partial']")" True
 check "with the folders it did not read" is "$(folder "$ATRIO_APPDATA/big" why)" time
 
