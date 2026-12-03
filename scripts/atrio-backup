@@ -3636,14 +3636,15 @@ du_folders() {
 	mv "$DU_PARTS/folders.tmp" "$DU_PARTS/folders"
 }
 
-# disk-usage.json from its two parts, replaced in one step: the web UI never reads half of it
+# disk-usage.json from its two parts, replaced in one step: the web UI never reads half of it.
+# $1 "over": written by a scan that is ending, whatever its lock still says.
 du_write() {
 	local folders='"time":"","apps":[],"backups":[],"folders":[],"partial":false'
 	local quick='"quick_time":"","disks":[],"docker":{"available":false},"logs":[]'
 	local scanning=false started=""
 	[ -s "$DU_PARTS/folders" ] && folders=$(cat "$DU_PARTS/folders")
 	[ -s "$DU_PARTS/quick" ] && quick=$(cat "$DU_PARTS/quick")
-	if du_scan_running; then
+	if [ "${1:-}" != over ] && du_scan_running; then
 		scanning=true
 		started=$(cat "$DU_PARTS/started" 2>/dev/null)
 	fi
@@ -3671,6 +3672,9 @@ du_scan_child() {
 	trap 'exit 143' TERM INT HUP
 	exec 8>"$DU_LOCK"
 	flock -n 8 || exit 0
+	# Stopped in any way bash still sees (a stop, an error): the result must not say "scanning" for ever.
+	# A du still running under timeout (a process group of its own) may hold the lock a little longer.
+	trap 'exec 8>&-; du_write over' EXIT
 	ACTION=disk-usage
 	APP=atrio
 	read_conf
@@ -3681,6 +3685,7 @@ du_scan_child() {
 	du_quick
 	du_folders
 	# Let go first, so that the result says the scan is over
+	trap - EXIT
 	exec 8>&-
 	du_write
 }
@@ -3693,10 +3698,11 @@ du_start_scan() {
 		return 0
 	fi
 	# The service is a oneshot unit: systemd stops what is left in it when this run ends, so the scan
-	# gets a unit of its own. Elsewhere (the tests) it is a process of its own.
+	# gets a unit of its own, stopped after the time limit and a margin (a Docker that never answers
+	# must not hold the scan lock for ever). Elsewhere (the tests) it is a process of its own.
 	if [ -n "${INVOCATION_ID:-}" ] && command -v systemd-run >/dev/null; then
 		systemd-run --quiet --collect --unit="atrio-disk-scan-$$" --setenv=ATRIO_BACKUP_LOCKED=1 \
-			--property=Nice=19 --property=IOSchedulingClass=idle "$(readlink -f "$0")" --disk-scan >/dev/null 2>&1 \
+			--property=Nice=19 --property=IOSchedulingClass=idle --property=RuntimeMaxSec=$((DU_LIMIT + 600)) "$(readlink -f "$0")" --disk-scan >/dev/null 2>&1 \
 			|| fail "The disks could not be read"
 	else
 		ATRIO_BACKUP_LOCKED=1 setsid bash "$0" --disk-scan </dev/null >/dev/null 2>&1 9>&- &

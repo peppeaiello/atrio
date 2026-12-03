@@ -18,6 +18,28 @@ export function share(bytes, disk) {
 	return Math.min(1, bytes / disk.size)
 }
 
+// A scan that says it runs for longer than this was stopped without saying so (a power cut): the server
+// gives it 15 minutes, and stops it 10 minutes after that (scripts/atrio-backup, DU_LIMIT and RuntimeMaxSec)
+export const SCAN_STALE_MS = 30 * 60 * 1000
+// After asking for a scan, the result is read again this many times until it says the scan runs
+export const START_POLLS = 5
+
+/** Whether the server is reading the disks now: a scan that started too long ago is not. */
+export function isScanning(usage, now = Date.now()) {
+	if (!usage?.scanning) return false
+	const started = Date.parse(usage.scan_started || '')
+	return !Number.isNaN(started) && now - started <= SCAN_STALE_MS
+}
+
+/**
+ * Whether the panel reads the result again, and how many more tries it waits for a scan just asked for to
+ * show up (`pending`): null when it stops. The server may answer "started" before the result says so.
+ */
+export function nextFollow(usage, pending = 0, now = Date.now()) {
+	if (isScanning(usage, now)) return 0
+	return pending > 0 ? pending - 1 : null
+}
+
 /** Whether the scan is missing or older than a day. */
 export function isOld(usage, now = Date.now()) {
 	const time = Date.parse(usage?.time || '')

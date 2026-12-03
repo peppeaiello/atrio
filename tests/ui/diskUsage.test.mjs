@@ -1,7 +1,7 @@
 // What fills the disk, grouped by disk for the panel (src/plugins/diskUsage.js), run with Node: pnpm test:ui
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { BIG_LOG, bigLogs, cleanup, groupByDisk, isOld, networkFolders, share, usedPercent } from '../../src/plugins/diskUsage.js'
+import { BIG_LOG, bigLogs, cleanup, groupByDisk, isOld, isScanning, networkFolders, nextFollow, SCAN_STALE_MS, share, START_POLLS, usedPercent } from '../../src/plugins/diskUsage.js'
 
 const GB = 1e9
 const usage = {
@@ -99,4 +99,29 @@ test('a scan older than a day, or none, is old', () => {
 	assert.equal(isOld(usage, time + 2 * 24 * 3600 * 1000), true)
 	assert.equal(isOld({ time: '' }), true)
 	assert.equal(isOld(null), true)
+})
+
+test('a scan that says it runs for too long was stopped without saying so', () => {
+	const now = Date.parse('2026-12-03T12:00:00Z')
+	const started = (ms) => ({ scanning: true, scan_started: new Date(now - ms).toISOString() })
+	assert.equal(isScanning(started(60 * 1000), now), true)
+	assert.equal(isScanning(started(SCAN_STALE_MS + 1000), now), false)
+	assert.equal(isScanning({ scanning: true, scan_started: '' }, now), false)
+	assert.equal(isScanning({ scanning: false, scan_started: new Date(now).toISOString() }, now), false)
+	assert.equal(isScanning(null, now), false)
+})
+
+test('a scan just asked for is waited for until the result says it runs', () => {
+	const now = Date.parse('2026-12-03T12:00:00Z')
+	const old = { scanning: false, scan_started: '' }
+	const running = { scanning: true, scan_started: new Date(now).toISOString() }
+	// The old result still: a few more tries, then it stops
+	assert.equal(nextFollow(old, START_POLLS, now), START_POLLS - 1)
+	assert.equal(nextFollow(old, 1, now), 0)
+	assert.equal(nextFollow(old, 0, now), null)
+	// Running: followed until it is over
+	assert.equal(nextFollow(running, 3, now), 0)
+	assert.equal(nextFollow(running, 0, now), 0)
+	// Stuck for ever after a power cut: not followed
+	assert.equal(nextFollow({ ...running, scan_started: new Date(now - SCAN_STALE_MS - 1).toISOString() }, 0, now), null)
 })

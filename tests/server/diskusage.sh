@@ -136,6 +136,16 @@ check "a scan out of time still finishes" scan_done
 check "and says it is partial" is "$(q "u['partial']")" True
 check "with the folders it did not read" is "$(folder "$ATRIO_APPDATA/big" why)" time
 
+# A scan stopped on its way (the unit stopped, an error): the result does not say "scanning" for ever
+ATRIO_BACKUP_LOCKED=1 setsid bash "$SCRIPTS/atrio-backup" --disk-scan </dev/null >/dev/null 2>&1 &
+scan_pid=$!
+for i in $(seq 40); do [ "$(q "u['scanning']")" = True ] && break; sleep 0.25; done
+check "a scan of its own is running" is "$(q "u['scanning']")" True
+kill -TERM -- "-$scan_pid" 2>/dev/null || kill -TERM "$scan_pid"
+wait "$scan_pid" 2>/dev/null
+check "stopped, it says it is over" is "$(q "u['scanning']")" False
+check "and lets go of its lock" scan_done
+
 # Clearing an app's logs: only the current file of its own containers, emptied while it runs
 request ACTION=disk-trim-logs APP=web
 check "an app's logs are cleared" is "$STATE_ $MESSAGE" "done 3000"

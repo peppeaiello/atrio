@@ -9,7 +9,7 @@ import { ice_i18n } from '@/mixins/base/common-i18n'
 import { renderSize } from '@/mixins/file_utils'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { backupRun, backupsInstalled, escapeHtml, lastUnusedImages, loadDiskUsage, pruneBuildCache, removeImages, scanDiskUsage, trimAppLogs } from '@/plugins/appBackup'
-import { cleanup, groupByDisk, isOld, networkFolders, share } from '@/plugins/diskUsage'
+import { cleanup, groupByDisk, isOld, isScanning, networkFolders, nextFollow, share, START_POLLS } from '@/plugins/diskUsage'
 
 // How often the result is read again while the server reads the disks
 const POLL_MS = 3000
@@ -38,7 +38,7 @@ export default {
 		},
 		// The server is reading the disks: asked from here now, or still going on since earlier
 		reading() {
-			return (this.scanning && !this.working) || Boolean(this.usage?.scanning)
+			return (this.scanning && !this.working) || isScanning(this.usage)
 		},
 		old() {
 			return isOld(this.usage)
@@ -80,14 +80,16 @@ export default {
 			if (!this.usage) this.scan()
 			else this.follow()
 		},
-		// The full scan runs on the server by itself: its result is read again until it is over
-		follow() {
+		// The full scan runs on the server by itself: its result is read again until it is over. Just asked
+		// for (`pending` tries), it is waited for even while the result does not say it runs yet.
+		follow(pending = 0) {
 			clearTimeout(this.timer)
-			if (!this.open || !this.usage?.scanning) return
+			const next = nextFollow(this.usage, pending)
+			if (!this.open || next === null) return
 			this.timer = setTimeout(async () => {
 				const usage = await loadDiskUsage()
 				if (usage) this.usage = usage
-				this.follow()
+				this.follow(next)
 			}, POLL_MS)
 		},
 		close() {
@@ -126,7 +128,7 @@ export default {
 			this.error = ''
 			try {
 				this.usage = await scanDiskUsage(quick)
-				this.follow()
+				this.follow(quick ? 0 : START_POLLS)
 			}
 			catch (e) {
 				this.error = this.message(e)
