@@ -76,6 +76,9 @@ CHOSEN=()
 STOPPED=()
 RUNNING_BEFORE=0
 TMP_ARCHIVE=""
+# How long listing a backup folder may take, and the folders already asked in this run (true: answered)
+LIST_WAIT="${ATRIO_LIST_WAIT:-20}"
+declare -A LISTED=()
 
 mkdir -p "$STATE" "$INDEX"
 chmod 755 "$INDEX"
@@ -142,7 +145,7 @@ log_result() {
 		folder-delete) [ "$1" = ok ] && detail="$ID" ;;
 		folder-save) [ "$1" = ok ] && detail="$EVERY $AT $DAY" ;;
 		folder-remove) ;;
-		verify) [ "$1" = ok ] && detail="$VERIFIED $DAMAGED $UNREACHED" ;;
+		verify) [ "$1" = ok ] && detail="$VERIFIED $DAMAGED $UNREACHED $FOREIGN" ;;
 		update-app) [ "$1" = ok ] && detail="$ID" ;;
 		remove-images|export-settings|import-settings) ;;
 		# Looking is not logged, changing is
@@ -645,7 +648,29 @@ info_value() {
 # Ids sort by time; without the extension, one made in the same second ("…-1") sorts after the first.
 # $1: the folder that holds them, the app's by default
 backups_newest_first() {
-	ls -1 "${1:-$DEST/$APP}"/*.info 2>/dev/null | sed 's/\.info$//' | sort -r | sed 's/$/.info/'
+	local found
+	found=$(find_in "${1:-$DEST/$APP}" -name '*.info' ! -name '.*') || return 1
+	[ -z "$found" ] || printf '%s\n' "$found" | sed 's/\.info$//' | sort -r | sed 's/$/.info/'
+}
+
+# What is directly inside the folder $1 and matches the rest. Fails only when the folder does not
+# answer in time: a network folder that is dead must not keep this run, and its lock, waiting for ever.
+# (Not a shell pattern such as "$1"/*: the shell itself would hang on it.)
+find_in() {
+	local dir="$1"
+	shift
+	timeout -k 5 "$LIST_WAIT" find "$dir" -mindepth 1 -maxdepth 1 "$@" 2>/dev/null
+	case $? in 124|137) return 1 ;; esac
+	return 0
+}
+
+# The longest reading the file of $1 bytes may take: ten minutes, plus the time it takes at 1 MB/s
+read_limit() {
+	printf '%s' "${ATRIO_READ_LIMIT:-$(( 600 + ${1:-0} / 1000000 ))}"
+}
+
+size_of() {
+	timeout -k 5 20 stat -c %s "$1" 2>/dev/null
 }
 
 cache_file() {
@@ -659,7 +684,8 @@ listed_id() {
 
 # One line per backup in DEST: "id<tab>the rest of its json"
 list_folder() {
-	local info path inner
+	local info path inner found
+	found=$(backups_newest_first) || return 1
 	while IFS= read -r info; do
 		[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
 		# Others can write in a backup folder on a share or a cloud: nothing from it goes in as it is
@@ -673,7 +699,40 @@ list_folder() {
 			printf '"%s"' "$(json "$path")"
 		done < <(sed -n 's/^FOLDER=//p' "$info")
 		printf ']}\n'
-	done < <(backups_newest_first)
+	done <<< "$found"
+}
+
+# Reads again what DEST holds of this app; fails when the folder does not answer
+refresh_cache() {
+	local cache
+	cache=$(cache_file "$DEST")
+	mkdir -p "$(dirname "$cache")"
+	list_folder > "$cache.tmp" && mv "$cache.tmp" "$cache" && return 0
+	rm -f "${cache:?}.tmp"
+	return 1
+}
+
+# Asks every known folder once for all the apps ($@): all_backups and all_folder_backups then take the
+# answer from LISTED instead of waiting for a dead folder again for each app
+list_every_folder() {
+	local path mount name state before="$APP"
+	while IFS=$'\t' read -r path mount; do
+		[ -z "${LISTED["$path"]:-}" ] || continue
+		DEST="$path"
+		DEST_MOUNT="$mount"
+		state=false
+		if dest_present; then
+			state=true
+			for name in "$@"; do
+				APP="$name"
+				refresh_cache || { state=false; break; }
+			done
+		fi
+		LISTED["$path"]="$state"
+	done < <(known_folders)
+	APP="$before"
+	DEST="$CONF_DEST"
+	DEST_MOUNT="$CONF_MOUNT"
 }
 
 # The backups of this app in every known folder, newest first. A folder that is not connected
@@ -684,11 +743,10 @@ all_backups() {
 		DEST="$path"
 		DEST_MOUNT="$mount"
 		cache=$(cache_file "$path")
-		available=false
-		if dest_present; then
-			available=true
-			mkdir -p "$(dirname "$cache")"
-			list_folder > "$cache.tmp" && mv "$cache.tmp" "$cache"
+		available="${LISTED["$path"]:-}"
+		if [ -z "$available" ]; then
+			available=false
+			dest_present && refresh_cache && available=true
 		fi
 		[ -f "$cache" ] || continue
 		while IFS=$'\t' read -r id rest; do
@@ -994,7 +1052,7 @@ do_restore() {
 	[ -n "$ID" ] && [ -f "$info" ] && [ -f "$archive" ] || fail "Unknown backup"
 	# Everything is checked on a local copy, so that nothing can change between the check and its use
 	make_stage
-	cp --no-preserve=all "$info" "$STAGE/restore-$ID.info" || fail "The backup could not be read from the backup folder"
+	timeout -k 5 60 cp --no-preserve=all "$info" "$STAGE/restore-$ID.info" || fail "The backup could not be read from the backup folder"
 	info="$STAGE/restore-$ID.info"
 	if [ -n "$(info_value "$info" MAC)" ]; then
 		[ "$(info_value "$info" MAC)" = "$(info_mac "$info")" ] \
@@ -1007,8 +1065,10 @@ do_restore() {
 	if dest_is_remote; then
 		write_status running downloading
 		make_stage
-		[ "$(free_bytes "$STAGE")" -gt "$(stat -c %s "$archive")" ] || fail "Not enough free space to restore this backup"
-		cp --no-preserve=all "$archive" "$STAGE/restore-$ID.tar.gz" || fail "The backup could not be read from the backup folder"
+		local size
+		size=$(size_of "$archive") || fail "The backup could not be read from the backup folder"
+		[ "$(free_bytes "$STAGE")" -gt "$size" ] || fail "Not enough free space to restore this backup"
+		timeout -k 10 "$(read_limit "$size")" cp --no-preserve=all "$archive" "$STAGE/restore-$ID.tar.gz" || fail "The backup could not be read from the backup folder"
 		archive="$STAGE/restore-$ID.tar.gz"
 	fi
 	write_status running checking
@@ -1345,18 +1405,20 @@ folder_allowed() {
 
 # One line per backup of every folder in DEST: "job<tab>id<tab>folder<tab>the rest of its json"
 list_folder_backups() {
-	local dir job info folder
-	for dir in "$DEST/$FOLDER_BUCKET"/*/; do
+	local dir dirs job info folder found
+	dirs=$(find_in "$DEST/$FOLDER_BUCKET" -xtype d) || return 1
+	while IFS= read -r dir; do
 		job=$(basename "$dir")
 		[[ "$job" =~ ^[a-f0-9]{12}$ ]] || continue
+		found=$(backups_newest_first "$DEST/$FOLDER_BUCKET/$job") || return 1
 		while IFS= read -r info; do
 			[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
 			folder=$(info_value "$info" FOLDER | tr -d '\000-\037')
 			printf '%s\t%s\t%s\t"time":"%s","reason":"%s","size":%s,"bytes":%s}\n' "$job" "$(basename "${info%.info}")" "$folder" \
 				"$(json "$(info_value "$info" TIME)")" "$(json "$(info_value "$info" REASON)")" "$(stat -c %s "${info%.info}.tar.gz")" \
 				"$(info_value "$info" BYTES | tr -cd '0-9' | grep . || echo 0)"
-		done < <(backups_newest_first "$DEST/$FOLDER_BUCKET/$job")
-	done
+		done <<< "$found"
+	done <<< "$dirs"
 }
 
 # The folder backups in every known backup folder; one not connected shows what it held last time
@@ -1367,10 +1429,13 @@ all_folder_backups() {
 		DEST_MOUNT="$mount"
 		cache="$CACHE/$FOLDER_BUCKET/$(printf '%s' "$path" | md5sum | cut -d' ' -f1)"
 		available=false
-		if dest_present; then
-			available=true
+		if [ "${LISTED["$path"]:-}" != false ] && { [ -n "${LISTED["$path"]:-}" ] || dest_present; }; then
 			mkdir -p "$(dirname "$cache")"
-			list_folder_backups > "$cache.tmp" && mv "$cache.tmp" "$cache"
+			if list_folder_backups > "$cache.tmp"; then
+				mv "$cache.tmp" "$cache" && available=true
+			else
+				rm -f "${cache:?}.tmp"
+			fi
 		fi
 		[ -f "$cache" ] || continue
 		while IFS=$'\t' read -r job id folder rest; do
@@ -1398,7 +1463,7 @@ write_folder_index() {
 	local out="$FOLDER_INDEX" list job path first=1 inner present size added connected=false remote=false free=0 line
 	DEST="$CONF_DEST"
 	DEST_MOUNT="$CONF_MOUNT"
-	if dest_connected; then
+	if [ "${LISTED["$DEST"]:-}" != false ] && dest_connected; then
 		connected=true
 		free=$(free_bytes "$DEST")
 		dest_is_remote && remote=true
@@ -1450,18 +1515,25 @@ write_overview() {
 	local out="$OVERVIEW" first=1 file app list count bytes last_time connected=false remote=false free=0
 	DEST="$CONF_DEST"
 	DEST_MOUNT="$CONF_MOUNT"
+	LISTED=()
 	if dest_connected; then
 		connected=true
 		free=$(free_bytes "$DEST")
 		dest_is_remote && remote=true
+	else
+		LISTED["$DEST"]=false
 	fi
+	local names=()
+	for file in "$APPS"/*/docker-compose.yml; do
+		[ -f "$file" ] || continue
+		app=$(basename "$(dirname "$file")")
+		[[ "$app" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] && names+=("$app")
+	done
+	list_every_folder ${names[@]+"${names[@]}"}
 	{
 		printf '{"time":"%s","dest":"%s","default_dest":"%s","connected":%s,"remote":%s,"free":%s,"apps":[' \
 			"$(date -Iseconds)" "$(json "$DEST")" "$(json "$DEFAULT_DEST")" "$connected" "$remote" "${free:-0}"
-		for file in "$APPS"/*/docker-compose.yml; do
-			[ -f "$file" ] || continue
-			app=$(basename "$(dirname "$file")")
-			[[ "$app" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || continue
+		for app in ${names[@]+"${names[@]}"}; do
 			APP="$app"
 			list=$(all_backups | LC_ALL=C sort -r -t $'\t' -k1,1 | cut -f2-)
 			count=0
@@ -1642,7 +1714,7 @@ do_folder_restore() {
 	[ -n "$MODE" ] || fail "Unknown request"
 	# Everything is checked on a local copy, so that nothing can change between the check and its use
 	make_stage
-	cp --no-preserve=all "$info" "$STAGE/restore-$ID.info" || fail "The backup could not be read from the backup folder"
+	timeout -k 5 60 cp --no-preserve=all "$info" "$STAGE/restore-$ID.info" || fail "The backup could not be read from the backup folder"
 	info="$STAGE/restore-$ID.info"
 	[ -n "$(info_value "$info" MAC)" ] && [ "$(info_value "$info" MAC)" = "$(info_mac "$info")" ] \
 		|| fail "This backup was changed after it was made, or made on another server, and was not restored"
@@ -1678,8 +1750,10 @@ do_folder_restore() {
 	fi
 	if dest_is_remote; then
 		write_status running downloading
-		[ "$(free_bytes "$STAGE")" -gt "$(stat -c %s "$archive")" ] || fail "Not enough free space to restore this backup"
-		cp --no-preserve=all "$archive" "$STAGE/restore-$ID.tar.gz" || fail "The backup could not be read from the backup folder"
+		local size
+		size=$(size_of "$archive") || fail "The backup could not be read from the backup folder"
+		[ "$(free_bytes "$STAGE")" -gt "$size" ] || fail "Not enough free space to restore this backup"
+		timeout -k 10 "$(read_limit "$size")" cp --no-preserve=all "$archive" "$STAGE/restore-$ID.tar.gz" || fail "The backup could not be read from the backup folder"
 		archive="$STAGE/restore-$ID.tar.gz"
 	fi
 	write_status running checking
@@ -1769,8 +1843,10 @@ run_folder_schedules() {
 # disk: its signature, its checksum, then the archive decrypted and listed by tar. The result of each
 # is one line in CHECKS ("key<tab>time<tab>result<tab>id<tab>label<tab>why"; the key is "app/id" or
 # "@folders/job/id"), and CHECKS_JSON is what the web UI reads. Results: ok; damaged (changed after it
-# was signed, incomplete, or an archive that cannot be read); unreachable (the folder's disk is not
-# connected or the backup could not be read at all), which is never taken for damage.
+# was signed, incomplete, or an archive that cannot be read); foreign (made with another backup key:
+# another server, or the key was replaced by an import), which sends no alert; unreachable (the
+# folder's disk is not connected or the backup could not be read), which is never taken for damage.
+# In the weekly round, backups on network folders and cloud drives are read again only after four weeks.
 CHECKS="$STATE/backup-checks"
 CHECKS_JSON="$STATE/backup-checks.json"
 VERIFY_LAST="$STATE/backup-verify-last"
@@ -1780,7 +1856,7 @@ VERIFY_SEEN=""
 # web UI is waiting; the next run of the timer goes on where it stopped.
 VERIFY_ROUND="$STATE/backup-verify-round"
 VERIFY_ROUND_FILE="" VERIFY_DEADLINE=0 VERIFY_STOPPED=""
-VERIFIED=0 DAMAGED=0 UNREACHED=0
+VERIFIED=0 DAMAGED=0 UNREACHED=0 FOREIGN=0
 VERDICT="" WHY=""
 
 # Notes the result of one backup: $1 key, $2 result, $3 why, $4 label, $5 id
@@ -1791,6 +1867,7 @@ check_set() {
 	case "$result" in
 		ok) VERIFIED=$((VERIFIED + 1)) ;;
 		damaged) DAMAGED=$((DAMAGED + 1)) ;;
+		foreign) FOREIGN=$((FOREIGN + 1)) ;;
 		*) UNREACHED=$((UNREACHED + 1)) ;;
 	esac
 	[ -z "$VERIFY_SEEN" ] || printf '%s\n' "$key" >> "$VERIFY_SEEN"
@@ -1825,10 +1902,34 @@ prune_checks() {
 	awk -F'\t' 'NR == FNR { seen[$0] = 1; next } $1 in seen' "$VERIFY_SEEN" "$CHECKS" > "$CHECKS.tmp" && mv "$CHECKS.tmp" "$CHECKS"
 }
 
+# A backup is only said to be damaged while its folder is still there: a disk or a share that went
+# away in the middle of the reading is not damage
+found_damaged() {
+	if dest_present; then
+		VERDICT=damaged
+		WHY="$1"
+	else
+		WHY="The backup folder is not connected"
+	fi
+	return 1
+}
+
+# For an archive whose signature does not match: 0 when it was encrypted with another key, 1 when it
+# opens with ours (so the backup was changed) or is not an encrypted archive, 2 when it cannot be read
+other_key() {
+	local magic start
+	[ "$ENC" = aes-256-cbc ] || return 1
+	magic=$(timeout -k 5 60 head -c 8 "$1" 2>/dev/null | tr -d '\000') || return 2
+	[ "$magic" = Salted__ ] || return 1
+	# The first bytes are enough: a gzip file starts with 1f 8b. openssl complains that the rest is missing.
+	start=$(timeout -k 5 60 head -c 4096 "$1" 2>/dev/null | plain_archive /dev/stdin | head -c 2 | od -An -tx1 | tr -d ' \n')
+	[ "$start" != 1f8b ]
+}
+
 # Reads one backup; leaves the result in VERDICT and, when it is not ok, the reason in WHY.
 # $1: the .info file, $2: the archive, $3: "folder" for a folder backup
 verify_archive() {
-	local info="$1" archive="$2" kind="${3:-app}" mac sum codes
+	local work code
 	VERDICT=unreachable
 	WHY=""
 	if ! [ -s "$KEY" ]; then
@@ -1836,52 +1937,79 @@ verify_archive() {
 		return 1
 	fi
 	command -v openssl >/dev/null || { WHY="openssl is missing on the server"; return 1; }
-	if ! [ -r "$info" ] || ! [ -r "$archive" ]; then
+	work=$(mktemp -d) || { WHY="The backup could not be read"; return 1; }
+	read_backup "$work" "$@"
+	code=$?
+	rm -rf "${work:?}"
+	return "$code"
+}
+
+# $1: a folder to work in, then as verify_archive
+read_backup() {
+	local work="$1" info="$1/info" archive="$3" kind="${4:-app}" mac size sum codes summer
+	if ! timeout -k 5 60 cat "$2" > "$info" 2>/dev/null || ! timeout -k 5 20 test -r "$archive" || ! size=$(size_of "$archive"); then
 		WHY="The backup could not be read"
 		return 1
 	fi
+	ENC=$(info_value "$info" ENCRYPTED)
 	# The same rules as a restore: a backup it would refuse is not fine. Only app backups made before
 	# backups were signed, in the default folder that only root can write, may have no MAC.
 	mac=$(info_value "$info" MAC)
 	if [ -n "$mac" ]; then
 		if [ "$mac" != "$(info_mac "$info")" ]; then
-			VERDICT=damaged
-			WHY="Changed after it was made, or made on another server"
+			other_key "$archive"
+			case $? in
+				0) VERDICT=foreign; WHY="Made with another backup key: this server cannot restore it"; return 1 ;;
+				2) WHY="The backup could not be read"; return 1 ;;
+			esac
+			found_damaged "Changed after it was made, or made on another server"
 			return 1
 		fi
 	elif [ "$kind" = folder ]; then
-		VERDICT=damaged
-		WHY="Changed after it was made, or made on another server"
+		found_damaged "Changed after it was made, or made on another server"
 		return 1
 	elif [ "$DEST" != "$DEFAULT_DEST" ]; then
-		VERDICT=damaged
-		WHY="Made by an older Atrio without a signature: it can only be restored from the default backup folder"
+		found_damaged "Made by an older Atrio without a signature: it can only be restored from the default backup folder"
 		return 1
 	fi
-	sum=$(sha256sum "$archive" 2>/dev/null | cut -d' ' -f1)
-	if [ -z "$sum" ]; then
-		WHY="The backup could not be read"
-		return 1
-	fi
-	if [ "$sum" != "$(info_value "$info" SHA256)" ]; then
-		VERDICT=damaged
-		WHY="The archive is incomplete or damaged"
-		return 1
-	fi
-	ENC=$(info_value "$info" ENCRYPTED)
 	case "$ENC" in
 		""|aes-256-cbc) ;;
 		*) WHY="This backup was made by a newer Atrio"; return 1 ;;
 	esac
-	plain_archive "$archive" | tar -tzf - > /dev/null 2>&1
+	# Read once, as a cloud drive downloads everything that is read: the checksum is taken on the way to
+	# openssl and tar. tee -p goes on feeding it when they give up early.
+	mkfifo "$work/copy" || { WHY="The backup could not be read"; return 1; }
+	sha256sum < "$work/copy" > "$work/sum" &
+	summer=$!
+	timeout -k 10 "$(read_limit "$size")" cat "$archive" 2>/dev/null | tee -p "$work/copy" | plain_archive /dev/stdin 2>/dev/null | tar -tzf - > /dev/null 2>&1
 	codes=("${PIPESTATUS[@]}")
-	if [ "${codes[0]}" -ne 0 ] || [ "${codes[1]}" -ne 0 ]; then
-		VERDICT=damaged
-		WHY="The archive cannot be decrypted and read to the end"
+	wait "$summer"
+	case "${codes[0]}" in
+		0) ;;
+		124|137) WHY="The backup folder is too slow or not answering"; return 1 ;;
+		*) WHY="The backup could not be read"; dest_present || WHY="The backup folder is not connected"; return 1 ;;
+	esac
+	sum=$(cut -d' ' -f1 "$work/sum")
+	if [ "$sum" != "$(info_value "$info" SHA256)" ]; then
+		found_damaged "The archive is incomplete or damaged"
+		return 1
+	fi
+	if [ "${codes[2]}" -ne 0 ] || [ "${codes[3]}" -ne 0 ]; then
+		found_damaged "The archive cannot be decrypted and read to the end"
 		return 1
 	fi
 	VERDICT=ok
 	return 0
+}
+
+# A backup on a network folder or a cloud drive read less than four weeks ago: the weekly round leaves
+# it for later, as reading it again means downloading it
+read_lately() {
+	local time
+	[ -f "$CHECKS" ] && dest_is_remote || return 1
+	time=$(VKEY="$1" awk -F'\t' '$1 == ENVIRON["VKEY"] && $3 != "unreachable" { print $2 }' "$CHECKS")
+	[ -n "$time" ] && time=$(date -d "$time" +%s 2>/dev/null) || return 1
+	[ $(($(date +%s) - time)) -lt "${ATRIO_VERIFY_REMOTE_EVERY:-2419200}" ]
 }
 
 # $1 key, $2 .info, $3 archive, $4 label, $5 id
@@ -1896,6 +2024,7 @@ verify_one() {
 		fi
 		# Noted before it is read: a backup that stops the check is not read again and again
 		printf '%s\n' "$1" >> "$VERIFY_ROUND_FILE"
+		read_lately "$1" && return 0
 	fi
 	case "$1" in "$FOLDER_BUCKET"/*) kind=folder ;; esac
 	# Told to the page as it goes: a long check keeps showing that the service is at work
@@ -1920,14 +2049,14 @@ for_each_dest() {
 # The backups of APP in DEST (only ID when it is given). A folder that is not connected leaves what
 # it held the last time it was seen, noted as not reachable.
 verify_app_here() {
-	local info id cache
-	if dest_present; then
+	local info id cache found why="The backup folder is not connected"
+	if dest_present && { found=$(backups_newest_first) || { why="The backup folder is too slow or not answering"; false; }; }; then
 		while IFS= read -r info; do
 			[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
 			id=$(basename "${info%.info}")
 			[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
 			verify_one "$APP/$id" "$info" "${info%.info}.tar.gz" "$APP" "$id"
-		done < <(backups_newest_first)
+		done <<< "$found"
 		return 0
 	fi
 	cache=$(cache_file "$DEST")
@@ -1935,7 +2064,7 @@ verify_app_here() {
 	while IFS=$'\t' read -r id _; do
 		[ -n "$id" ] || continue
 		[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
-		check_set "$APP/$id" unreachable "The backup folder is not connected" "$APP" "$id"
+		check_set "$APP/$id" unreachable "$why" "$APP" "$id"
 	done < "$cache"
 }
 
@@ -1959,21 +2088,10 @@ verify_apps() {
 
 # The folder backups in DEST (only JOB, and only ID, when they are given)
 verify_folders_here() {
-	local dir job info id folder cache rest
+	local job id folder cache rest why="The backup folder is not connected"
 	if dest_present; then
-		for dir in "$DEST/$FOLDER_BUCKET"/*/; do
-			job=$(basename "$dir")
-			[[ "$job" =~ ^[a-f0-9]{12}$ ]] || continue
-			[ -z "$JOB" ] || [ "$job" = "$JOB" ] || continue
-			while IFS= read -r info; do
-				[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
-				id=$(basename "${info%.info}")
-				[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
-				folder=$(info_value "$info" FOLDER)
-				verify_one "$FOLDER_BUCKET/$job/$id" "$info" "${info%.info}.tar.gz" "$folder" "$id"
-			done < <(backups_newest_first "$DEST/$FOLDER_BUCKET/$job")
-		done
-		return 0
+		verify_listed_folders && return 0
+		why="The backup folder is too slow or not answering"
 	fi
 	cache="$CACHE/$FOLDER_BUCKET/$(printf '%s' "$DEST" | md5sum | cut -d' ' -f1)"
 	[ -f "$cache" ] || return 0
@@ -1981,14 +2099,33 @@ verify_folders_here() {
 		[ -n "$id" ] || continue
 		[ -z "$JOB" ] || [ "$job" = "$JOB" ] || continue
 		[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
-		check_set "$FOLDER_BUCKET/$job/$id" unreachable "The backup folder is not connected" "$folder" "$id"
+		check_set "$FOLDER_BUCKET/$job/$id" unreachable "$why" "$folder" "$id"
 	done < "$cache"
+}
+
+# Checks the folder backups found in DEST; fails when it does not answer
+verify_listed_folders() {
+	local dir dirs job info id folder found
+	dirs=$(find_in "$DEST/$FOLDER_BUCKET" -xtype d) || return 1
+	while IFS= read -r dir; do
+		job=$(basename "$dir")
+		[[ "$job" =~ ^[a-f0-9]{12}$ ]] || continue
+		[ -z "$JOB" ] || [ "$job" = "$JOB" ] || continue
+		found=$(backups_newest_first "$DEST/$FOLDER_BUCKET/$job") || return 1
+		while IFS= read -r info; do
+			[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
+			id=$(basename "${info%.info}")
+			[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
+			folder=$(info_value "$info" FOLDER)
+			verify_one "$FOLDER_BUCKET/$job/$id" "$info" "${info%.info}.tar.gz" "$folder" "$id"
+		done <<< "$found"
+	done <<< "$dirs"
 }
 
 # ACTION=verify: one backup (APP and ID, or JOB and ID for a folder), every backup of an app (APP), of a
 # folder (APP=atrio and JOB), or everything (APP=atrio). One after the other, at the lowest priority.
 do_verify() {
-	VERIFIED=0 DAMAGED=0 UNREACHED=0
+	VERIFIED=0 DAMAGED=0 UNREACHED=0 FOREIGN=0
 	renice -n 19 -p "$BASHPID" > /dev/null 2>&1
 	ionice -c 3 -p "$BASHPID" > /dev/null 2>&1
 	if [ "$APP" != atrio ]; then
@@ -2014,7 +2151,7 @@ do_verify() {
 		fi
 		VERIFY_SEEN=""
 	fi
-	[ -z "$ID" ] || [ $((VERIFIED + DAMAGED + UNREACHED)) -gt 0 ] || fail "Unknown backup"
+	[ -z "$ID" ] || [ $((VERIFIED + DAMAGED + UNREACHED + FOREIGN)) -gt 0 ] || fail "Unknown backup"
 	write_checks_json
 	# A slice that stopped is not a finished check: nothing goes to Activity until the round ends
 	if [ -n "$VERIFY_STOPPED" ]; then
@@ -2385,9 +2522,11 @@ image_source() {
 }
 
 # The major number of a version such as "2.1.0", "v2.1.0-ls5" or "2": nothing for "latest", for
-# dates ("2023.10.0", "20231015") and for anything else that is not a plain version
+# dates ("2023.10.0", "20231015", and year.month with a leading zero such as "24.04", the version
+# Ubuntu base images leave in their label, or "25.01.1") and for anything else that is not a plain version
 major_of() {
 	local version="${1#v}"
+	[[ "$version" =~ ^(1[5-9]|[23][0-9])\.0[1-9]([^0-9]|$) ]] && return 1
 	[[ "$version" =~ ^([0-9]{1,3})(\.[0-9]+)*([-+_.][A-Za-z0-9._+-]*)?$ ]] || return 1
 	printf '%s' "$((10#${BASH_REMATCH[1]}))"
 }

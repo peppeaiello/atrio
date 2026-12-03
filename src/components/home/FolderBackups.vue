@@ -236,14 +236,15 @@ export default {
 			const time = this.when(check.time)
 			if (check.result === 'damaged') return this.$t('Damaged, checked {time}: {reason}', { time, reason: this.$t(check.why) })
 			if (check.result === 'ok') return this.$t('Checked {time}: fine', { time })
+			if (check.result === 'foreign') return this.$t('Checked {time}: {reason}', { time, reason: this.$t(check.why) })
 			return this.$t('Could not be checked on {time}: {reason}', { time, reason: this.$t(check.why) })
 		},
 		async verify(folder) {
 			if (!await this.act(() => verifyFolderBackups(folder.job))) return
 			const verdict = checkVerdict(this.checks, folder.backups.map((backup) => this.checkKey(folder, backup)))
 			this.$buefy.toast.open({
-				message: { ok: this.$t('The backups are fine'), damaged: this.$t('Some backups are damaged: see the list'), unreachable: this.$t('Some backups could not be checked: see the list') }[verdict],
-				type: { ok: 'is-success', damaged: 'is-danger', unreachable: 'is-warning' }[verdict],
+				message: { ok: this.$t('The backups are fine'), damaged: this.$t('Some backups are damaged: see the list'), unreachable: this.$t('Some backups could not be checked: see the list'), foreign: this.$t('Some backups were made with another key: see the list') }[verdict],
+				type: { ok: 'is-success', damaged: 'is-danger', unreachable: 'is-warning', foreign: 'is-warning' }[verdict],
 				duration: 6000,
 			})
 		},

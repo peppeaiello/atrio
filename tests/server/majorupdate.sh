@@ -70,6 +70,21 @@ request ACTION=auto-updates APP=dated AUTO=1
 night
 check "a change of year in a date is not a major version" is "$(docker_query "state['containers'][2]['image']")" sha256:e0e0
 
+# Year.month versions: the label left by an Ubuntu base image, and date tags across a new year
+n=3
+for pair in "ubuntu 22.04 24.04 6" "monthly v24.12.1 v25.01.1 7"; do
+	read -r name from to hex <<< "$pair"
+	add_app "$name" "$name:1" "sha256:old$hex"
+	docker_state "state['images'][-1]['labels'] = {'$VER': '$from'}"
+	next=$(digest "$hex")
+	docker_state "state['remote']['registry-1.docker.io/library/$name:1'] = '$next'"
+	docker_state "state['registry']['$name:1'] = {'id': 'sha256:new$hex', 'digest': '$next', 'labels': {'$VER': '$to'}}"
+	request ACTION=auto-updates "APP=$name" AUTO=1
+	night
+	check "$from → $to is not a major version" is "$(docker_query "state['containers'][$n]['image']")" "sha256:new$hex"
+	n=$((n + 1))
+done
+
 # Odd source labels never reach the check
 docker_state "state['images'][0]['labels'] = {'$SRC': 'http://example.com/a b\";x'}"
 request ACTION=check-updates APP=web

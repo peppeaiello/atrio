@@ -1289,6 +1289,11 @@
   "{count} backups checked": "{count} backups checked",
   "{count} damaged": "{count} damaged",
   "{count} not reachable": "{count} not reachable",
+  "{count} made with another key": "{count} made with another key",
+  "Checked {time}: {reason}": "Checked {time}: {reason}",
+  "Some backups were made with another key: see the list": "Some backups were made with another key: see the list",
+  "Made with another backup key: this server cannot restore it": "Made with another backup key: this server cannot restore it",
+  "The backup folder is too slow or not answering": "The backup folder is too slow or not answering",
   "Made by an older Atrio without a signature: it can only be restored from the default backup folder": "Made by an older Atrio without a signature: it can only be restored from the default backup folder",
   "Last automatic backup failed": "Last automatic backup failed",
   "Check the backups": "Check the backups"

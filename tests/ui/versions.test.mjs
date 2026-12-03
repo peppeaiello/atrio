@@ -27,6 +27,15 @@ test('latest, names and dates have no major number', () => {
   for (const tag of ['2023.10.0', '2024.1', '20231015', '2023-10-15', 'v2023.10.0']) assert.equal(majorOf(tag), null, tag)
 })
 
+test('year.month versions, as Ubuntu images and some date tags, are not major versions', () => {
+  for (const tag of ['22.04', '24.04', '24.04-alpine','v25.01.1', '23.05.2']) assert.equal(majorOf(tag), null, tag)
+  assert.equal(isMajorJump('22.04', '24.04'), false)
+  assert.equal(isMajorJump('v24.12.1', 'v25.01.1'), false)
+  // Plain versions with two digits stay what they are
+  assert.ok(isMajorJump('22.12.0', '24.0.0'))
+  assert.ok(isMajorJump('9.0', '10.01'))
+})
+
 test('a new major version is a jump', () => {
   assert.ok(isMajorJump('1.9.3', '2.0.0'))
   assert.ok(isMajorJump('v1.9.3', 'v2.0.0'))

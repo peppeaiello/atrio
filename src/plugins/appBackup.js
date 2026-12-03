@@ -119,10 +119,10 @@ export async function loadChecks() {
 export const verifyBackups = (app, id, from) => run({ ACTION: 'verify', APP: app, ...(id ? { ID: id } : {}), ...(from ? { FROM: from } : {}) })
 /** The same for the backups of one folder (`job`). */
 export const verifyFolderBackups = (job, id, from) => run({ ACTION: 'verify', APP: 'atrio', JOB: job, ...(id ? { ID: id } : {}), ...(from ? { FROM: from } : {}) })
-/** 'damaged' if any of the keys is, else 'unreachable' if any is, else 'ok'. */
+/** The worst result among the keys: 'damaged', 'unreachable', 'foreign' (another backup key), else 'ok'. */
 export function checkVerdict(checks, keys) {
 	const results = keys.map((key) => checks[key]?.result)
-	return results.includes('damaged') ? 'damaged' : results.includes('unreachable') ? 'unreachable' : 'ok'
+	return ['damaged', 'unreachable', 'foreign'].find((result) => results.includes(result)) || 'ok'
 }
 
 // Automatic backups: `every` is 'off', 'daily' or 'weekly'; `day` 1 (Monday) to 7; they save `folders`

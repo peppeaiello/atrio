@@ -180,4 +180,61 @@ rm -f "$ATRIO_STATE/backup-request"
 ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
 check "and it goes on at the next run" test "$(read_ones)" -gt 0
 
+# shim NAME BODY: a command that runs BODY first, then the real one; shimmed NAME COMMAND... uses it
+shim() {
+	mkdir -p "$SB/shim-$1"
+	printf '#!/bin/bash\n%s\nexec %s "$@"\n' "$2" "$(command -v "$1")" > "$SB/shim-$1/$1"
+	chmod +x "$SB/shim-$1/$1"
+}
+shimmed() { local dir="$SB/shim-$1"; shift; PATH="$dir:$PATH" "$@"; }
+
+request ACTION=backup APP=web "FOLDER=$ATRIO_APPDATA/web/config"
+fresh="$ID"
+
+# A disk that goes away while the backup is being read: openssl fails, but nothing is damaged
+shim openssl "mv '$ATRIO_BACKUP_DEST' '$SB/unplugged'; exit 1"
+shimmed openssl request ACTION=verify APP=web "ID=$fresh"
+mv "$SB/unplugged" "$ATRIO_BACKUP_DEST"
+check "a disk gone during the check is not damage" is "$(result_of "web/$fresh")" unreachable
+check "with the reason" is "$(why_of "web/$fresh")" "The backup folder is not connected"
+
+# A read error, and a folder that stops answering
+shim cat 'case "$*" in *.tar.gz) exit 1 ;; esac'
+shimmed cat request ACTION=verify APP=web "ID=$fresh"
+check "an archive that cannot be read is not damaged" is "$(result_of "web/$fresh")" unreachable
+shim cat 'case "$*" in *.tar.gz) exec sleep 30 ;; esac'
+ATRIO_READ_LIMIT=1 shimmed cat request ACTION=verify APP=web "ID=$fresh"
+check "a reading that hangs is given up" is "$(why_of "web/$fresh")" "The backup folder is too slow or not answering"
+request ACTION=verify APP=web "ID=$fresh"
+check "read normally, it is fine" is "$(result_of "web/$fresh")" ok
+shim find "case \"\$1\" in '$dest') exec sleep 30 ;; esac"
+ATRIO_LIST_WAIT=1 shimmed find request ACTION=verify APP=web
+check "a folder that does not list is given up" is "$(why_of "web/$fresh")" "The backup folder is too slow or not answering"
+
+# The weekly round reads a network folder again only after four weeks
+shim findmnt 'case "$*" in *FSTYPE*) echo cifs; exit 0 ;; esac'
+request ACTION=verify APP=web "ID=$fresh"
+noted() { awk -F'\t' -v key="web/$fresh" '$1 == key { print $2 }' "$checks"; }
+before=$(noted)
+sleep 1
+rm -f "$round"
+echo $(( $(date +%s) - 700000 )) > "$last"
+ATRIO_VERIFY_ANYTIME=1 shimmed findmnt bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+check "the round on a network folder ends" test ! -e "$round"
+check "a network folder read lately is left for later" is "$(noted)" "$before"
+echo $(( $(date +%s) - 700000 )) > "$last"
+ATRIO_VERIFY_REMOTE_EVERY=0 ATRIO_VERIFY_ANYTIME=1 shimmed findmnt bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+check "and read again after that" test "$(noted)" != "$before"
+
+# Another key (another server, or replaced by an import): not damage, and no alert for each backup
+alerts
+head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1 > "$ATRIO_STATE/backup.key"
+sent=$(grep -c "is damaged" "$FAKE_DOCKER/sent.log")
+request ACTION=verify APP=web "ID=$fresh"
+check "a backup made with another key has a result of its own" is "$(result_of "web/$fresh")" foreign
+check "with the reason" is "$(why_of "web/$fresh")" "Made with another backup key: this server cannot restore it"
+check "it is counted apart in the log" has "$ATRIO_STATE/activity.log" "verify	ok	web	0 0 0 1"
+alerts
+check "and sends no alert" is "$(grep -c "is damaged" "$FAKE_DOCKER/sent.log")" "$sent"
+
 finish

@@ -1289,6 +1289,11 @@
   "{count} backups checked": "{count} backup controllati",
   "{count} damaged": "{count} danneggiati",
   "{count} not reachable": "{count} non raggiungibili",
+  "{count} made with another key": "{count} fatti con un'altra chiave",
+  "Checked {time}: {reason}": "Controllato il {time}: {reason}",
+  "Some backups were made with another key: see the list": "Alcuni backup sono stati fatti con un'altra chiave: guarda l'elenco",
+  "Made with another backup key: this server cannot restore it": "Fatto con un'altra chiave dei backup: questo server non può ripristinarlo",
+  "The backup folder is too slow or not answering": "La cartella dei backup è troppo lenta o non risponde",
   "Made by an older Atrio without a signature: it can only be restored from the default backup folder": "Fatto da un Atrio più vecchio, senza firma: si può ripristinare solo dalla cartella dei backup predefinita",
   "Last automatic backup failed": "Ultimo backup automatico non riuscito",
   "Check the backups": "Controlla i backup"

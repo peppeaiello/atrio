@@ -8,6 +8,11 @@ What changes in each Atrio release. The section for a version is also the text o
 
 - What's new, opened before an update, shows the notes of a release published minutes ago, while GitHub's list of
   releases has not caught up yet.
+- Backup checks no longer call a backup damaged when its disk goes away while it is being read. Backups made with
+  another backup key are listed as such, without a push alert for each.
+- Network folders that stop answering no longer keep backups and checks waiting until a restart. Checks read each
+  backup only once, and the weekly one reads those on network folders and cloud drives every four weeks.
+- Year.month versions such as Ubuntu's 24.04 or v25.01.1 are no longer taken for a new major version.
 
 ## 0.1.34 — 2026-12-02
 

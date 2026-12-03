@@ -11,8 +11,12 @@ export function tagOf(image = '') {
 // "2023.10.0" or "20231015" (a first number of four digits or more), whose first number is a year.
 const PLAIN_VERSION = /^v?(\d{1,3})(?:\.\d+)*(?:[-+_.][\w.+-]*)?$/
 
+// Year.month with a leading zero: "24.04" (Ubuntu), "v25.01.1". No plain version writes "01".
+const YEAR_MONTH = /^v?(?:1[5-9]|[23]\d)\.0[1-9](?!\d)/
+
 /** The major number of a tag, or null when it cannot be told (latest, dates, names). */
 export function majorOf(tag) {
+	if (YEAR_MONTH.test(String(tag || ''))) return null
 	const match = PLAIN_VERSION.exec(String(tag || ''))
 	return match ? Number(match[1]) : null
 }

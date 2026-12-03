@@ -34,4 +34,18 @@ check "a folder that is not connected is said" has "$overview" '"connected":fals
 check "the failure of an automatic backup is there" has "$overview" '"last_error":"The backup folder is not connected"'
 check "the overview is still valid JSON" python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$overview"
 
+# A remembered folder that does not answer is asked once, not once for every app
+rm -f "$ATRIO_STATE/backup.conf"
+printf '%s\t%s\n' "$SB/dead" /dead/mount >> "$ATRIO_STATE/backup-folders"
+mkdir -p "$SB/shim"
+cat > "$SB/shim/findmnt" <<SHIM
+#!/bin/bash
+printf '%s\n' "\$*" >> "$SB/findmnt.log"
+exec $(command -v findmnt) "\$@"
+SHIM
+chmod +x "$SB/shim/findmnt"
+PATH="$SB/shim:$PATH" request ACTION=overview APP=atrio
+check "the overview with a dead folder is made" is "$STATE_" done
+check "the dead folder is asked once" is "$(grep -c "$SB/dead\$" "$SB/findmnt.log")" 1
+
 finish
