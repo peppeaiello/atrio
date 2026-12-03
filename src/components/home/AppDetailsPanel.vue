@@ -383,7 +383,7 @@ export default {
 						</button>
 					</div>
 
-					<div ref="tablist" :aria-label="$t('Sections')" class="atrio-sheet-tabs" role="tablist" @keydown="onTabKey">
+					<div ref="tablist" :aria-label="$t('Sections')" class="atrio-sheet-tabs is-app" role="tablist" @keydown="onTabKey">
 						<button v-for="item in tabs" :id="`atrio-tab-${item.id}`" :key="item.id" :aria-controls="`atrio-tabpanel-${item.id}`" :aria-selected="tab === item.id" :class="{ 'is-active': tab === item.id }" :data-tab="item.id" :disabled="item.disabled" :tabindex="tab === item.id ? 0 : -1" :title="item.disabled ? $t('Start the app to open its terminal') : ''" role="tab" type="button" @click="selectTab(item.id)">
 							{{ item.label }}
 						</button>
@@ -738,8 +738,8 @@ export default {
 	gap: 0.25rem;
 	min-width: 0;
 	padding: 0.25rem;
-	// On a phone five tabs do not fit: they scroll inside the bar instead of widening the panel. A scrolling
-	// box may shrink to nothing in the panel's column, so it keeps its height
+	// Tabs that do not fit scroll inside the bar instead of widening the panel. A scrolling box may shrink to
+	// nothing in the panel's column, so it keeps its height
 	flex: none;
 	overflow-x: auto;
 	scrollbar-width: none;
@@ -777,6 +777,18 @@ export default {
 		&:focus-visible {
 			outline: 2px solid var(--atrio-accent);
 			outline-offset: -2px;
+		}
+	}
+}
+
+// The five tabs of an app go on two rows on a phone: in one row Backup was off screen, with no hint to scroll
+@media (max-width: 600px) {
+	.atrio-sheet-tabs.is-app {
+		flex-wrap: wrap;
+
+		button {
+			flex-basis: 30%;
+			padding: 0 0.25rem;
 		}
 	}
 }

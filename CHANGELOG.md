@@ -14,6 +14,7 @@ What changes in each Atrio release. The section for a version is also the text o
   backup only once, and the weekly one reads those on network folders and cloud drives every four weeks.
 - Year.month versions such as Ubuntu's 24.04 or v25.01.1 are no longer taken for a new major version.
 - On phones, the bottom of an app's settings with the Save button is no longer cut off.
+- On phones, the app panel shows all its tabs on two rows: Backup was off screen, with no hint that the bar scrolls.
 
 ## 0.1.34 — 2026-12-02
 
