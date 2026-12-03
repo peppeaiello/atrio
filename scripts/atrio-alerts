@@ -1226,9 +1226,12 @@ mtime() {
 }
 
 # What apt already knows, without refreshing its lists: "upgradable security security-names".
-# Security updates come from an archive named *-security (Debian and Ubuntu alike).
+# Security updates come from an archive named *-security (Debian and Ubuntu alike). Fails when apt
+# does not answer in time (well within the 3 minutes the service has) or fails.
 apt_upgradable() {
-	LC_ALL=C timeout 120 "$APT_CMD" list --upgradable 2>/dev/null | awk '
+	local out
+	out=$(LC_ALL=C timeout 45 "$APT_CMD" list --upgradable 2>/dev/null) || return 1
+	printf '%s\n' "$out" | awk '
 		/^[^ \/]+\/[^ ]+ / {
 			split($1, part, "/")
 			total++
@@ -1273,9 +1276,13 @@ check_os_updates() {
 	dpkg=$(mtime "$DPKG_STATUS")
 	last=$(memory_get os_checked)
 	if [ -z "$last" ] || [ ! -f "$OS_JSON" ] || [ $((now - last)) -ge 3600 ] || [ "${lists:-0}" -gt "$last" ] || [ "${dpkg:-0}" -gt "$last" ]; then
-		line=$(apt_upgradable)
+		# Not read this time (apt busy or stuck): the counts and the date seen first stay as they were
+		if line=$(apt_upgradable); then
+			memory_set os_counts "$line"
+		else
+			line=$(memory_get os_counts)
+		fi
 		memory_set os_checked "$now"
-		memory_set os_counts "$line"
 	else
 		line=$(memory_get os_counts)
 	fi
@@ -1314,10 +1321,11 @@ ups_shutdown() {
 	grep -qE '^[[:space:]]*MONITOR[[:space:]]+[^[:space:]]' "$NUT_DIR/upsmon.conf" && echo yes || echo no
 }
 
-# One UPS: online (on mains), battery, low or unknown, from the flags of ups.status
+# One UPS: online (on mains), battery, low or unknown, from the flags of ups.status. A low battery
+# on mains (OL LB, charging after a long cut) is online: only on battery does it mean a shutdown.
 ups_state() {
 	case " $1 " in
-		*" LB "*) echo low ;;
+		*" OB "*" LB "*|*" LB "*" OB "*) echo low ;;
 		*" OB "*) echo battery ;;
 		*" OL "*) echo online ;;
 		*) echo unknown ;;

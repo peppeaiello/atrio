@@ -47,10 +47,13 @@ check "a low battery is sent once" is "$(sent "is almost out of battery (18%)")"
 ups "OB DISCHRG" 21
 alerts
 check "a low battery that recovers a little does not say on battery again" is "$(sent "is running on battery")" 1
-ups "OL CHRG" 25
+# Back on mains after a long cut, still charging a low battery: on mains, not about to shut down
+ups "OL CHRG LB" 25
 alerts
 alerts
+check "a low battery on mains is online" is "$(get 'd["upses"][0]["state"]')" online
 check "the power back is sent once" is "$(sent "is back on mains power")" 1
+check "a low battery is not sent again" is "$(sent "is almost out of battery")" 1
 check "and logged" has "$ATRIO_STATE/activity.log" "ups	ok		online Ellipse ECO 650"
 
 # A reading that says nothing changes nothing

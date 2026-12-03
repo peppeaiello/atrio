@@ -2,6 +2,8 @@
 # A stand-in for apt in the tests: `apt list --upgradable` prints $FAKE_DOCKER/apt-upgradable, as
 # apt does. Anything else is recorded and refused: the services must never install or refresh.
 echo "apt $*" >> "${FAKE_DOCKER:-/tmp}/calls.log"
+# apt-fails: apt does not answer (busy, or stopped by its time limit)
+[ -f "$FAKE_DOCKER/apt-fails" ] && exit 124
 if [ "$1" = list ] && [ "$2" = --upgradable ]; then
 	echo "Listing..."
 	cat "$FAKE_DOCKER/apt-upgradable" 2>/dev/null

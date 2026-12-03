@@ -85,6 +85,16 @@ alerts
 alerts
 check "security updates waiting a week are sent" is "$(sent "have been waiting for 8 days: 1 to install")" 1
 check "once" is "$(sent "Security updates for the operating system")" 1
+# apt not answering this time: what was counted before stays, and so does since when they wait
+since_before=$(field security_since)
+touch "$FAKE_DOCKER/apt-fails"
+recount
+alerts
+check "apt not answering keeps the count" is "$(field security)" 1
+check "and since when they wait" is "$(field security_since)" "$since_before"
+check "without sending again" is "$(sent "Security updates for the operating system")" 1
+rm "$FAKE_DOCKER/apt-fails"
+check "apt is given less time than the service" grep -q 'timeout 45 "$APT_CMD" list --upgradable' "$SCRIPTS/atrio-alerts"
 : > "$FAKE_DOCKER/apt-upgradable"
 recount
 alerts
