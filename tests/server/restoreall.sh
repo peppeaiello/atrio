@@ -155,6 +155,43 @@ check "running" is "$(running gamma)" running
 ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
 check "the check goes on afterwards" test "$(read_ones)" -gt 0
 
+# --- Data folders already here for an app that is not installed: set aside, never replaced -------
+leftover() {
+	uninstall gamma
+	mkdir -p "$ATRIO_APPDATA/gamma/config"
+	echo "leftover" > "$ATRIO_APPDATA/gamma/config/data.txt"
+}
+aside_of() { ls -d "$ATRIO_APPDATA/gamma/config (before restore "*")" 2>/dev/null | head -n 1; }
+leftover
+request ACTION=restore-all APP=atrio "RESTORE=gamma/$id_gamma"
+check "an app with its folder already here is restored" is "$(item gamma state)" ok
+check "with the data of its backup" is "$(cat "$ATRIO_APPDATA/gamma/config/data.txt")" "version 1"
+check "the folder that was there is kept next to it" test -n "$(aside_of)"
+check "with what it held" is "$(cat "$(aside_of)/data.txt")" leftover
+check "the summary names it" is "$(py "next(i['kept'] for i in d['items'] if i['app'] == 'gamma')" "$progress")" "['$(aside_of)']"
+check "the compose folder is not kept as an app" is "$(ls "$ATRIO_APPS" | grep -c gamma)" 1
+# The restore of one app by hand shares it, and says so in its status
+rm -rf "$(aside_of)"
+leftover
+request ACTION=restore APP=gamma "ID=$id_gamma"
+check "a restore by hand ends done" is "$STATE_" done
+check "and says which folder it kept" is "$MESSAGE" "kept: $(aside_of)"
+check "keeping it" is "$(cat "$(aside_of)/data.txt")" leftover
+# A folder that is a disk of its own cannot be renamed: that app is not restored, nothing is touched
+rm -rf "$(aside_of)"
+leftover
+mkdir -p "$SB/shim-findmnt"
+printf '#!/bin/bash\ncase "$*" in *gamma/config) echo "%s"; exit 0 ;; esac\nexec %s "$@"\n' "$ATRIO_APPDATA/gamma/config" "$(command -v findmnt)" > "$SB/shim-findmnt/findmnt"
+chmod +x "$SB/shim-findmnt/findmnt"
+PATH="$SB/shim-findmnt:$PATH" request ACTION=restore-all APP=atrio "RESTORE=gamma/$id_gamma" "RESTORE=alpha/$id_alpha" REPLACE=alpha
+check "a folder that is a disk of its own fails that app" is "$(item gamma state)" error
+check "with a clear reason" is "$(item gamma message)" "A data folder of this app is already on this server and is a disk of its own: it cannot be set aside, so the app was not restored. Move its files elsewhere first"
+check "its files are untouched" is "$(cat "$ATRIO_APPDATA/gamma/config/data.txt")" leftover
+check "nothing is set aside" test -z "$(aside_of)"
+check "the app is not installed" test ! -e "$ATRIO_APPS/gamma/docker-compose.yml"
+check "the others go on" is "$(item alpha state)" ok
+check "an installed app replaced keeps nothing aside" is "$(py "next(i['kept'] for i in d['items'] if i['app'] == 'alpha')" "$progress")" "[]"
+
 # --- Stopped by force: the page is not left waiting ----------------------------------------------
 uninstall gamma
 shimdir="$SB/shim"

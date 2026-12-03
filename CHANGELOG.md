@@ -17,6 +17,9 @@ What changes in each Atrio release. The section for a version is also the text o
 
 - Restoring a backup made with another backup key now says to import the Atrio settings file that holds it first,
   instead of calling the backup changed, and a server with no key yet no longer creates one while trying.
+- Restoring an app that is not installed no longer replaces data folders it finds already on the server: each is
+  renamed aside next to itself ("before restore" and the date) and the restore says so. A folder that is a disk of
+  its own cannot be set aside, so that app is not restored and its files stay as they are.
 
 ## 0.1.35 — 2026-12-03
 

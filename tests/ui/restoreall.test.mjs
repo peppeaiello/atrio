@@ -48,7 +48,7 @@ test('follows the progress: which app, n of N, how much is done', () => {
 })
 
 test('sums up the end', () => {
-	const job = { state: 'done', items: [{ state: 'ok' }, { state: 'ok' }, { state: 'error' }, { state: 'foreign' }, { state: 'skipped' }] }
-	assert.deepEqual(summaryOf(job), { restored: 2, failed: 1, foreign: 1, skipped: 1, total: 5 })
-	assert.deepEqual(summaryOf(null), { restored: 0, failed: 0, foreign: 0, skipped: 0, total: 0 })
+	const job = { state: 'done', items: [{ state: 'ok', kept: ['/DATA/AppData/a/config (before restore 2026-12-03 10.00)'] }, { state: 'ok', kept: [] }, { state: 'error' }, { state: 'foreign' }, { state: 'skipped' }] }
+	assert.deepEqual(summaryOf(job), { restored: 2, failed: 1, foreign: 1, skipped: 1, kept: 1, total: 5 })
+	assert.deepEqual(summaryOf(null), { restored: 0, failed: 0, foreign: 0, skipped: 0, kept: 0, total: 0 })
 })

@@ -1343,5 +1343,10 @@
   "{count} left as they were": "{count} lasciate com'erano",
   "{count} need the backup key": "{count} hanno bisogno della chiave dei backup",
   "{count} not restored": "{count} non ripristinate",
-  "{count} of them are installed here: each is replaced by its backup, after a copy of how it is now.": "{count} sono già installate qui: ognuna viene sostituita dal suo backup, dopo averne salvato una copia com'è adesso."
+  "{count} of them are installed here: each is replaced by its backup, after a copy of how it is now.": "{count} sono già installate qui: ognuna viene sostituita dal suo backup, dopo averne salvato una copia com'è adesso.",
+  "Setting aside the folders already here…": "Metto da parte le cartelle già presenti…",
+  "{count} folders already here set aside": "{count} cartelle già presenti messe da parte",
+  "Its folder already here was kept as {folder}": "La sua cartella già presente è stata conservata come {folder}",
+  "The folders already here were kept as: {folders}": "Le cartelle già presenti sono state conservate come: {folders}",
+  "A data folder of this app is already on this server and is a disk of its own: it cannot be set aside, so the app was not restored. Move its files elsewhere first": "Una cartella dei dati di questa app è già su questo server ed è un disco a sé: non si può mettere da parte, quindi l'app non è stata ripristinata. Sposta prima i suoi file altrove"
 }

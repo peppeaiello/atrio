@@ -62,5 +62,7 @@ export function progressOf(job, status) {
 export function summaryOf(job) {
 	const items = job?.items || []
 	const count = (state) => items.filter((item) => item.state === state).length
-	return { restored: count('ok'), failed: count('error'), foreign: count('foreign'), skipped: count('skipped'), total: items.length }
+	// Data folders that were already on this server for an app not installed: renamed aside, never replaced
+	const kept = items.reduce((sum, item) => sum + (item.kept?.length || 0), 0)
+	return { restored: count('ok'), failed: count('error'), foreign: count('foreign'), skipped: count('skipped'), kept, total: items.length }
 }

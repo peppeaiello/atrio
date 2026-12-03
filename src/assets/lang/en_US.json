@@ -1343,5 +1343,10 @@
   "{count} left as they were": "{count} left as they were",
   "{count} need the backup key": "{count} need the backup key",
   "{count} not restored": "{count} not restored",
-  "{count} of them are installed here: each is replaced by its backup, after a copy of how it is now.": "{count} of them are installed here: each is replaced by its backup, after a copy of how it is now."
+  "{count} of them are installed here: each is replaced by its backup, after a copy of how it is now.": "{count} of them are installed here: each is replaced by its backup, after a copy of how it is now.",
+  "Setting aside the folders already here…": "Setting aside the folders already here…",
+  "{count} folders already here set aside": "{count} folders already here set aside",
+  "Its folder already here was kept as {folder}": "Its folder already here was kept as {folder}",
+  "The folders already here were kept as: {folders}": "The folders already here were kept as: {folders}",
+  "A data folder of this app is already on this server and is a disk of its own: it cannot be set aside, so the app was not restored. Move its files elsewhere first": "A data folder of this app is already on this server and is a disk of its own: it cannot be set aside, so the app was not restored. Move its files elsewhere first"
 }

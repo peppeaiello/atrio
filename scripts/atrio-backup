@@ -70,6 +70,8 @@ IN_QUEUE=""
 FAIL_CODE=1
 # Set while restore-all goes through its apps
 RA_ACTIVE=""
+# The data folders a restore found already there for an app that was not installed, renamed aside
+KEPT_ASIDE=""
 # "service=image" for an update to the App Store's version, and set while going back after one
 NEW_IMAGES=()
 # Set when one of them could not be read: the update then does not happen, instead of leaving it out
@@ -1118,6 +1120,19 @@ do_restore() {
 	esac
 	archive_is_safe "$archive" "${prefixes[@]}" || fail "This backup contains files outside the folders of this app and was not restored"
 
+	# An app that is not installed here may still have data folders (left by an uninstall, or made by hand):
+	# they are kept aside, renamed next to themselves, never replaced unseen. Checked before anything changes.
+	local keep_aside=0 kept=()
+	if [ "$ROLLBACK" != 1 ] && ! [ -f "$compose_dir/docker-compose.yml" ]; then
+		keep_aside=1
+		for path in ${current[@]+"${current[@]}"}; do
+			[ -e "$path" ] || continue
+			if [ "$(mount_of "$path")" = "$path" ] || [ "$(stat -c %d "$path" 2>/dev/null)" != "$(stat -c %d "$(dirname "$path")" 2>/dev/null)" ]; then
+				fail "A data folder of this app is already on this server and is a disk of its own: it cannot be set aside, so the app was not restored. Move its files elsewhere first"
+			fi
+		done
+	fi
+
 	local free
 	free=$(df -B1 --output=avail "$APPS" | tail -n 1 | tr -d ' ')
 	[ "${free:-0}" -gt "$(info_value "$info" BYTES)" ] || fail "Not enough free space to restore this backup"
@@ -1157,9 +1172,26 @@ do_restore() {
 		undo_swap
 		fail "The backup could not be restored, nothing was changed"
 	fi
+	local aside
 	for path in ${swapped[@]+"${swapped[@]}"}; do
+		# Kept, under the name a folder restore gives the folder it replaces; the compose folder is not
+		# (another folder there would be taken for an app)
+		if [ "$keep_aside" = 1 ] && [ "$path" != "$compose_dir" ]; then
+			write_status running keeping
+			aside=$(free_name "$path (before restore $(date '+%Y-%m-%d %H.%M'))")
+			if mv "$path$suffix" "$aside"; then
+				kept+=("$aside")
+				continue
+			fi
+			# Left under its temporary name rather than deleted
+			kept+=("$path$suffix")
+			continue
+		fi
 		rm -rf "$path$suffix"
 	done
+	# Said in the result: "kept:" and the folders set aside, one per line
+	KEPT_ASIDE=""
+	[ "${#kept[@]}" -gt 0 ] && KEPT_ASIDE=$(printf '%s\n' "${kept[@]}")
 
 	# With the restored compose file: its image may be another version
 	STOPPED=()
@@ -1178,7 +1210,8 @@ do_restore() {
 	prune_auto
 	write_index
 	[ "$ROLLBACK" = 1 ] && return 0
-	write_status done "" ""
+	[ -n "$KEPT_ASIDE" ] && [ -n "${ATRIO_BACKUP_RESULT:-}" ] && printf '%s\n' "$KEPT_ASIDE" > "$ATRIO_BACKUP_RESULT"
+	write_status done "" "${KEPT_ASIDE:+kept: $(printf '%s' "$KEPT_ASIDE" | paste -sd '|')}"
 }
 
 FOREIGN_MESSAGE="This backup was made with another backup key: import the Atrio settings file that holds it first (Settings → Settings file), then restore"
@@ -1208,6 +1241,8 @@ RESTORE_ALL="$STATE/restore-all.json"
 # How many apps one request may restore
 RESTORE_MAX=200
 RA_APPS=() RA_IDS=() RA_STATES=() RA_MESSAGES=()
+# The folders each restore set aside, one per line (see do_restore)
+RA_KEPT=()
 RA_DONE=0 RA_FAILED=0 RA_FOREIGN=0 RA_SKIPPED=0 RA_CURRENT=0 RA_STARTED=""
 
 # Whether this server can restore a backup, from its .info file ($1) and archive ($2), without
@@ -1306,7 +1341,7 @@ write_restore_list() {
 
 # What the page follows: $1 the state (running, done, stopped)
 write_restore_all() {
-	local i first=1
+	local i first=1 folder inner
 	{
 		printf '{"state":"%s","token":"%s","dest":"%s","started":"%s","time":"%s","current":%s,"total":%s,' \
 			"$1" "$TOKEN" "$(json "$DEST")" "$RA_STARTED" "$(date -Iseconds)" "$RA_CURRENT" "${#RA_APPS[@]}"
@@ -1314,8 +1349,16 @@ write_restore_all() {
 		for i in "${!RA_APPS[@]}"; do
 			[ "$first" = 1 ] || printf ','
 			first=0
-			printf '{"app":"%s","id":"%s","state":"%s","message":"%s"}' \
+			printf '{"app":"%s","id":"%s","state":"%s","message":"%s","kept":[' \
 				"$(json "${RA_APPS[$i]}")" "${RA_IDS[$i]}" "${RA_STATES[$i]}" "$(json "${RA_MESSAGES[$i]}")"
+			inner=1
+			while IFS= read -r folder; do
+				[ -n "$folder" ] || continue
+				[ "$inner" = 1 ] || printf ','
+				inner=0
+				printf '"%s"' "$(json "$folder")"
+			done <<< "${RA_KEPT[$i]}"
+			printf ']}'
 		done
 		printf ']}\n'
 	} > "$RESTORE_ALL.tmp"
@@ -1338,6 +1381,7 @@ do_restore_all() {
 		RA_IDS+=("$id")
 		RA_STATES+=(waiting)
 		RA_MESSAGES+=("")
+		RA_KEPT+=("")
 	done
 	RA_STARTED=$(date -Iseconds)
 	RA_ACTIVE=1
@@ -1359,15 +1403,15 @@ do_restore_all() {
 		ATRIO_BACKUP_LOCKED=1 ATRIO_BACKUP_RESULT="$result" ATRIO_QUEUE_TOKEN="$TOKEN" "$0" --restore-app "$app" "$id" "$DEST" >/dev/null 2>&1
 		code=$?
 		RA_MESSAGES[$i]=$(head -n 1 "$result" 2>/dev/null | head -c 300)
-		rm -f "$result"
 		case "$code" in
-			0) RA_STATES[$i]=ok; RA_MESSAGES[$i]=""; RA_DONE=$((RA_DONE + 1)) ;;
+			0) RA_STATES[$i]=ok; RA_MESSAGES[$i]=""; RA_KEPT[$i]=$(head -n 20 "$result" 2>/dev/null); RA_DONE=$((RA_DONE + 1)) ;;
 			3) RA_STATES[$i]=foreign; RA_FOREIGN=$((RA_FOREIGN + 1)) ;;
 			*)
 				RA_STATES[$i]=error
 				[ -n "${RA_MESSAGES[$i]}" ] || RA_MESSAGES[$i]="The restore stopped unexpectedly"
 				RA_FAILED=$((RA_FAILED + 1)) ;;
 		esac
+		rm -f "$result"
 		write_restore_all running
 	done
 	RA_ACTIVE=""
