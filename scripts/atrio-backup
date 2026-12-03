@@ -72,6 +72,8 @@ FAIL_CODE=1
 RA_ACTIVE=""
 # The data folders a restore found already there for an app that was not installed, renamed aside
 KEPT_ASIDE=""
+# Set while a restore has moved the app's folders away and not put the backup in their place yet
+SWAPPING=""
 # "service=image" for an update to the App Store's version, and set while going back after one
 NEW_IMAGES=()
 # Set when one of them could not be read: the update then does not happen, instead of leaving it out
@@ -126,6 +128,11 @@ if [ -z "${ATRIO_BACKUP_LOCKED:-}" ]; then
 	else
 		flock 9
 	fi
+	# Only the run holding the lock restores every app: one that still says "running" was stopped
+	# without saying so (a power cut), and the page must not show it going on for ever
+	if grep -q '^{"state":"running"' "$STATE/restore-all.json" 2>/dev/null; then
+		sed -i 's/^{"state":"running"/{"state":"stopped"/' "$STATE/restore-all.json"
+	fi
 fi
 
 json() {
@@ -177,13 +184,15 @@ log_result() {
 # The web UI follows the operation through this file
 write_status() {
 	# One restore of restore-all is not the end of that request: the page goes on waiting for the next
-	local shown="$1"
+	local shown="$1" kept=""
 	[ -n "$IN_QUEUE" ] && [ "$shown" != running ] && shown=running
+	# Folders a restore set aside, also when it fails afterwards: "kept", separated by |
+	[ -n "$KEPT_ASIDE" ] && kept=$(printf ',"kept":"%s"' "$(json "$(printf '%s' "$KEPT_ASIDE" | paste -sd '|')")")
 	# Not while a waiting request rewrites it (show_waiting)
 	(
 		flock 8
-		printf '{"state":"%s","action":"%s","app":"%s","id":"%s","step":"%s","message":"%s","token":"%s","time":"%s"}\n' \
-			"$shown" "$ACTION" "$APP" "$ID" "$2" "$(json "${3:-}")" "$TOKEN" "$(date -Iseconds)" > "$STATUS.tmp"
+		printf '{"state":"%s","action":"%s","app":"%s","id":"%s","step":"%s","message":"%s","token":"%s","time":"%s"%s}\n' \
+			"$shown" "$ACTION" "$APP" "$ID" "$2" "$(json "${3:-}")" "$TOKEN" "$(date -Iseconds)" "$kept" > "$STATUS.tmp"
 		mv "$STATUS.tmp" "$STATUS"
 	) 8>"$STATE/status.lock"
 	case "$1" in
@@ -195,7 +204,8 @@ write_status() {
 fail() {
 	write_status error "" "$1"
 	# An automatic backup leaves its reason where the scheduler can find it
-	[ -n "${ATRIO_BACKUP_RESULT:-}" ] && printf '%s\n' "$1" > "$ATRIO_BACKUP_RESULT"
+	# (a restore of restore-all: then the folders it set aside, one per line)
+	[ -n "${ATRIO_BACKUP_RESULT:-}" ] && printf '%s\n' "$1" ${KEPT_ASIDE:+"$KEPT_ASIDE"} > "$ATRIO_BACKUP_RESULT"
 	echo "$1" >&2
 	exit "$FAIL_CODE"
 }
@@ -572,6 +582,8 @@ on_exit() {
 	[ -n "$COMPOSE_TMP" ] && rm -f "$COMPOSE_TMP"
 	[ -n "$RESTORE_TMP" ] && rm -rf "$RESTORE_TMP"
 	rm -rf "$STAGE"
+	# A restore stopped while it puts the backup in place: the folders go back as they were
+	[ -n "$SWAPPING" ] && [ "$code" -ne 0 ] && undo_swap
 	# restore-all stopped by force (a restart): the page must not wait for it for ever
 	[ -n "$RA_ACTIVE" ] && [ "$code" -ne 0 ] && write_restore_all stopped
 	# A new compose file prepared for an update that stopped before using it
@@ -1131,6 +1143,10 @@ do_restore() {
 			if [ "$(mount_of "$path")" = "$path" ] || [ "$(stat -c %d "$path" 2>/dev/null)" != "$(stat -c %d "$(dirname "$path")" 2>/dev/null)" ]; then
 				fail "A data folder of this app is already on this server and is a disk of its own: it cannot be set aside, so the app was not restored. Move its files elsewhere first"
 			fi
+			# Renaming it would pull it from under the app that uses it
+			if is_shared "$path"; then
+				fail "A data folder of this app is already used by another app on this server: it cannot be set aside, so the app was not restored. Nothing was changed"
+			fi
 		done
 	fi
 
@@ -1149,17 +1165,38 @@ do_restore() {
 	fi
 
 	write_status running restoring
-	local suffix=".atrio-old-$ID"
+	local suffix=".atrio-old-$ID" aside
+	# Also from on_exit: only over a copy that is still there, and once
 	undo_swap() {
 		local item
 		for item in ${swapped[@]+"${swapped[@]}"}; do
+			[ -e "$item$suffix" ] || continue
 			rm -rf "$item"
 			mv "$item$suffix" "$item"
 		done
+		swapped=()
+		SWAPPING=""
 	}
+	SWAPPING=1
 	for path in "${folders[@]}"; do
+		# Left by a restore of this backup that was stopped on its way (a power cut): it may be the only
+		# copy of the folder as it was, so it is set aside like the folders of an app not installed
+		if [ -e "$path$suffix" ] || [ -L "$path$suffix" ]; then
+			if [ "$path" = "$compose_dir" ]; then
+				# Not next to it: another folder there would be taken for an app
+				mkdir -p -m 700 "$STATE/kept"
+				aside=$(free_name "$STATE/kept/$APP (before restore $(date '+%Y-%m-%d %H.%M'))")
+			else
+				aside=$(free_name "$path (before restore $(date '+%Y-%m-%d %H.%M'))")
+			fi
+			if ! mv "$path$suffix" "$aside"; then
+				undo_swap
+				fail "The backup could not be restored, nothing was changed"
+			fi
+			kept+=("$aside")
+			KEPT_ASIDE=$(printf '%s\n' "${kept[@]}")
+		fi
 		if [ -e "$path" ]; then
-			rm -rf "$path$suffix"
 			if ! mv "$path" "$path$suffix"; then
 				undo_swap
 				fail "The backup could not be restored, nothing was changed"
@@ -1173,7 +1210,7 @@ do_restore() {
 		undo_swap
 		fail "The backup could not be restored, nothing was changed"
 	fi
-	local aside
+	SWAPPING=""
 	for path in ${swapped[@]+"${swapped[@]}"}; do
 		# Kept, under the name a folder restore gives the folder it replaces; the compose folder is not
 		# (another folder there would be taken for an app)
@@ -1190,7 +1227,7 @@ do_restore() {
 		fi
 		rm -rf "$path$suffix"
 	done
-	# Said in the result: "kept:" and the folders set aside, one per line
+	# Said in the result: "kept:" and the folders set aside, one per line; also when a later step fails
 	KEPT_ASIDE=""
 	[ "${#kept[@]}" -gt 0 ] && KEPT_ASIDE=$(printf '%s\n' "${kept[@]}")
 
@@ -1404,6 +1441,8 @@ do_restore_all() {
 		ATRIO_BACKUP_LOCKED=1 ATRIO_BACKUP_RESULT="$result" ATRIO_QUEUE_TOKEN="$TOKEN" "$0" --restore-app "$app" "$id" "$DEST" >/dev/null 2>&1
 		code=$?
 		RA_MESSAGES[$i]=$(head -n 1 "$result" 2>/dev/null | head -c 300)
+		# Folders set aside are said also when the restore failed afterwards (after its message)
+		[ "$code" -ne 0 ] && RA_KEPT[$i]=$(sed -n '2,21p' "$result" 2>/dev/null)
 		case "$code" in
 			0) RA_STATES[$i]=ok; RA_MESSAGES[$i]=""; RA_KEPT[$i]=$(head -n 20 "$result" 2>/dev/null); RA_DONE=$((RA_DONE + 1)) ;;
 			3) RA_STATES[$i]=foreign; RA_FOREIGN=$((RA_FOREIGN + 1)) ;;

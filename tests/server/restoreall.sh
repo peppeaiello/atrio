@@ -192,6 +192,58 @@ check "the app is not installed" test ! -e "$ATRIO_APPS/gamma/docker-compose.yml
 check "the others go on" is "$(item alpha state)" ok
 check "an installed app replaced keeps nothing aside" is "$(py "next(i['kept'] for i in d['items'] if i['app'] == 'alpha')" "$progress")" "[]"
 
+# A folder already here that an installed app uses too: renaming it would pull it from under that app
+rm -rf "$(aside_of)"
+leftover
+docker_state "[c['mounts'].append('$ATRIO_APPDATA/gamma/config') for c in state['containers'] if c['project'] == 'alpha']"
+request ACTION=restore-all APP=atrio "RESTORE=gamma/$id_gamma"
+check "a folder another app uses fails that app" is "$(item gamma state)" error
+check "with a clear reason" is "$(item gamma message)" "A data folder of this app is already used by another app on this server: it cannot be set aside, so the app was not restored. Nothing was changed"
+check "its files are untouched" is "$(cat "$ATRIO_APPDATA/gamma/config/data.txt")" leftover
+check "nothing is set aside" test -z "$(aside_of)"
+check "the app is not installed" test ! -e "$ATRIO_APPS/gamma/docker-compose.yml"
+docker_state "[c['mounts'].remove('$ATRIO_APPDATA/gamma/config') for c in state['containers'] if c['project'] == 'alpha']"
+
+# Set aside, then the app does not start: the folders set aside are still said
+leftover
+failshim="$SB/shim-up"
+mkdir -p "$failshim"
+printf '#!/bin/bash\ncase "$*" in *compose*up*) exit 1 ;; esac\nexec %s "$@"\n' "$TESTS/fake/docker" > "$failshim/docker"
+chmod +x "$failshim/docker"
+PATH="$failshim:$PATH" request ACTION=restore-all APP=atrio "RESTORE=gamma/$id_gamma"
+check "an app that does not start after its folder was set aside fails" is "$(item gamma state)" error
+check "the folder set aside is named in the summary" is "$(py "next(i['kept'] for i in d['items'] if i['app'] == 'gamma')" "$progress")" "['$(aside_of)']"
+check "keeping what it held" is "$(cat "$(aside_of)/data.txt")" leftover
+rm -rf "$(aside_of)"
+leftover
+PATH="$failshim:$PATH" request ACTION=restore APP=gamma "ID=$id_gamma"
+check "a restore by hand that fails then" is "$STATE_" error
+check "says which folder it kept" is "$(py "d.get('kept')" "$ATRIO_STATE/backup-status.json")" "$(aside_of)"
+rm -rf "$(aside_of)"
+
+# A restore of the same backup stopped on its way left the folder as it was under a temporary name:
+# trying again keeps it, never deletes it
+leftover
+mkdir -p "$ATRIO_APPDATA/gamma/config.atrio-old-$id_gamma"
+echo original > "$ATRIO_APPDATA/gamma/config.atrio-old-$id_gamma/data.txt"
+request ACTION=restore APP=gamma "ID=$id_gamma"
+check "trying again after a restore that stopped ends done" is "$STATE_" done
+check "the folder left under its temporary name is kept" is "$(cat "$ATRIO_APPDATA"/gamma/config\ \(before\ restore\ */data.txt | sort | tr '\n' ' ')" "leftover original "
+check "and said" is "$(printf '%s' "$MESSAGE" | tr '|' '\n' | grep -c 'before restore')" 2
+check "no temporary name is left" test ! -e "$ATRIO_APPDATA/gamma/config.atrio-old-$id_gamma"
+rm -rf "$ATRIO_APPDATA"/gamma/config\ \(before\ restore\ *
+
+# Stopped while the backup is put in place: the folders go back as they were
+echo "version 2" > "$ATRIO_APPDATA/alpha/config/data.txt"
+tarshim="$SB/shim-tar"
+mkdir -p "$tarshim"
+printf '#!/bin/bash\ncase "$*" in *-xzpf*) kill -TERM "$ATRIO_PARENT" ;; esac\nexec %s "$@"\n' "$(command -v tar)" > "$tarshim/tar"
+chmod +x "$tarshim/tar"
+printf '%s\n' ACTION=restore APP=alpha "ID=$id_alpha" > "$ATRIO_STATE/backup-request"
+PATH="$tarshim:$PATH" bash -c 'export ATRIO_PARENT=$$; exec bash "$0"' "$SCRIPTS/atrio-backup" >/dev/null 2>&1
+check "a restore stopped while it puts the files back leaves the folder as it was" is "$(cat "$ATRIO_APPDATA/alpha/config/data.txt")" "version 2"
+check "under its own name" test ! -e "$ATRIO_APPDATA/alpha/config.atrio-old-$id_alpha"
+
 # --- Stopped by force: the page is not left waiting ----------------------------------------------
 uninstall gamma
 shimdir="$SB/shim"
@@ -202,5 +254,10 @@ chmod +x "$shimdir/docker"
 printf '%s\n' ACTION=restore-all APP=atrio "RESTORE=gamma/$id_gamma" > "$ATRIO_STATE/backup-request"
 PATH="$shimdir:$PATH" bash -c 'export ATRIO_PARENT=$$; exec bash "$0"' "$SCRIPTS/atrio-backup" >/dev/null 2>&1
 check "a restore-all stopped by force says so" is "$(py "d['state']" "$progress")" stopped
+
+# A power cut: nothing could say it stopped. The next run (the automatic one after the start) does.
+sed -i 's/^{"state":"stopped"/{"state":"running"/' "$progress"
+request ACTION=restore-list APP=atrio
+check "a restore-all left running by a power cut is stopped by the next run" is "$(py "d['state']" "$progress")" stopped
 
 finish

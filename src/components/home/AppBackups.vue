@@ -5,6 +5,7 @@ import { copyText } from '@/plugins/copyText'
 import { renderSize } from '@/mixins/file_utils'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
 import { backupApp, backupKey, backupRun, backupsInstalled, checkVerdict, deleteBackup, escapeHtml, forgetFolder, loadChecks, loadIndex, restoreApp, saveDestination, saveSchedule, scanApp, verifyBackups } from '@/plugins/appBackup'
+import { keptFolders } from '@/plugins/restoreAll'
 
 const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const STEPS = {
@@ -186,13 +187,23 @@ export default {
 				type: 'is-danger',
 				onConfirm: async () => {
 					let status = null
-					if (await this.act(async () => { status = await restoreApp(this.app, backup.id, backup.dest) })) {
-						this.$buefy.toast.open({ message: this.$t('{title} is back to the backup of {time}', { title: escapeHtml(this.title), time: escapeHtml(this.when(backup.time)) }), type: 'is-success', duration: 6000 })
-						// Folders that were already there for an app that was not installed: renamed aside, never replaced
-						const kept = String(status?.message || '').startsWith('kept: ') ? status.message.slice(6).split('|').filter(Boolean) : []
-						if (kept.length) {
-							this.$buefy.toast.open({ message: escapeHtml(this.$t('The folders already here were kept as: {folders}', { folders: kept.join(', ') })), type: 'is-info', duration: 12000 })
+					const done = await this.act(async () => {
+						try {
+							status = await restoreApp(this.app, backup.id, backup.dest)
 						}
+						catch (e) {
+							status = e.status
+							throw e
+						}
+					})
+					if (done) {
+						this.$buefy.toast.open({ message: this.$t('{title} is back to the backup of {time}', { title: escapeHtml(this.title), time: escapeHtml(this.when(backup.time)) }), type: 'is-success', duration: 6000 })
+					}
+					// Folders that were already there for an app that was not installed: renamed aside, never
+					// replaced, and said also when the restore failed afterwards
+					const kept = keptFolders(status)
+					if (kept.length) {
+						this.$buefy.toast.open({ message: escapeHtml(this.$t('The folders already here were kept as: {folders}', { folders: kept.join(', ') })), type: 'is-info', duration: 12000 })
 					}
 				},
 			})

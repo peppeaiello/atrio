@@ -37,6 +37,9 @@ What changes in each Atrio release. The section for a version is also the text o
 - Restoring an app that is not installed no longer replaces data folders it finds already on the server: each is
   renamed aside next to itself ("before restore" and the date) and the restore says so. A folder that is a disk of
   its own cannot be set aside, so that app is not restored and its files stay as they are.
+- A restore of an app stopped while it puts the files back (a restart, a power cut) now puts the app's folders back as
+  they were, and trying the same backup again no longer deletes the copy of the folders a stopped restore left
+  behind: it is renamed aside ("before restore" and the date) and the restore says so.
 
 ## 0.1.35 — 2026-12-03
 

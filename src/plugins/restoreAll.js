@@ -37,15 +37,21 @@ export function restoreFields(apps, chosen) {
 	}
 }
 
+// A restore that has not moved for this long was stopped without saying so (a power cut): neither the
+// list nor the status of the service changed (the same limit as a request that stops answering)
+export const STALE_MS = 6 * 60 * 60 * 1000
+
 /**
  * Where a restore of every app stands, from restore-all.json and the status of the service: whether it runs,
  * which app is being restored, n of N, and how much is done (0 to 1). One whose service is no longer at work
- * (stopped by a restart) is not running any more.
+ * (stopped by a restart), or that has not moved for STALE_MS, is not running any more.
  */
-export function progressOf(job, status) {
+export function progressOf(job, status, now = Date.now()) {
 	if (!job) return null
 	const items = job.items || []
-	const running = job.state === 'running' && status?.state === 'running'
+	const times = [job.time, status?.time].map((time) => Date.parse(time || '')).filter((time) => !Number.isNaN(time))
+	const stale = times.length > 0 && now - Math.max(...times) > STALE_MS
+	const running = job.state === 'running' && status?.state === 'running' && !stale
 	const current = items.find((item) => item.state === 'running')
 	const finished = items.filter((item) => !['waiting', 'running'].includes(item.state)).length
 	return {
@@ -65,4 +71,22 @@ export function summaryOf(job) {
 	// Data folders that were already on this server for an app not installed: renamed aside, never replaced
 	const kept = items.reduce((sum, item) => sum + (item.kept?.length || 0), 0)
 	return { restored: count('ok'), failed: count('error'), foreign: count('foreign'), skipped: count('skipped'), kept, total: items.length }
+}
+
+/**
+ * The folders a restore of one app set aside, from its status: "kept: a|b" when it ended well, and the
+ * `kept` field also when it failed afterwards (the app did not start).
+ */
+export function keptFolders(status) {
+	const message = String(status?.message || '')
+	const kept = message.startsWith('kept: ') ? message.slice(6) : String(status?.kept || '')
+	return kept.split('|').filter(Boolean)
+}
+
+/**
+ * restore-all.json as read after asking for a new restore: the one of an earlier restore (`before`, its start
+ * time) is not shown, so a request that failed before the server wrote anything shows only its error.
+ */
+export function jobSince(job, before) {
+	return before && job?.started === before ? null : job
 }

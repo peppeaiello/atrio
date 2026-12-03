@@ -10,7 +10,7 @@ import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { ice_i18n } from '@/mixins/base/common-i18n'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
 import { backupRun, backupsInstalled, escapeHtml, loadRestoreAll, loadRestoreList, loadStatus, restoreAllApps, scanRestoreList } from '@/plugins/appBackup'
-import { canRestore, defaultChoice, KEY_REASONS, progressOf, restoreFields, sortApps, summaryOf } from '@/plugins/restoreAll'
+import { canRestore, defaultChoice, jobSince, KEY_REASONS, progressOf, restoreFields, sortApps, summaryOf } from '@/plugins/restoreAll'
 
 const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const POLL_MS = 2000
@@ -45,6 +45,8 @@ export default {
 			picking: false,
 			// The result of the last restore stays on screen until the list is asked for again
 			showResult: false,
+			// The start time of the restore shown before a new one was asked for (see jobSince)
+			before: '',
 			run: backupRun,
 			install: INSTALL,
 		}
@@ -53,9 +55,10 @@ export default {
 		busy() {
 			return Boolean(this.run.app)
 		},
-		// Started from this page, or already running on the server when the panel opened
+		// Started from this page (running now, whatever the files say), or already running on the server when
+		// the panel opened
 		progress() {
-			return progressOf(this.job, this.run.action === 'restore-all' ? { state: 'running' } : this.status)
+			return progressOf(this.job, this.run.action === 'restore-all' ? { state: 'running', time: new Date().toISOString() } : this.status)
 		},
 		restoring() {
 			return Boolean(this.progress?.running)
@@ -121,7 +124,7 @@ export default {
 			// Just asked: the file still holds the last restore until the server takes the request
 			if (this.pending && job?.state !== 'running') return
 			this.pending = false
-			this.job = job
+			this.job = jobSince(job, this.before)
 		},
 		async loadGrid() {
 			try {
@@ -141,6 +144,7 @@ export default {
 		async scan(from) {
 			this.error = ''
 			this.showResult = false
+			this.before = ''
 			try {
 				this.applyList(await scanRestoreList(from || undefined))
 				this.picking = false
@@ -172,6 +176,8 @@ export default {
 			this.error = ''
 			this.showResult = true
 			this.pending = true
+			// The result of the restore before this one is not this one's
+			this.before = this.job?.started || this.before || ''
 			this.job = { state: 'running', current: 0, total: fields.RESTORE.length, items: [] }
 			const from = this.list && this.list.dest !== this.list.conf_dest ? this.list.dest : undefined
 			try {
