@@ -13,6 +13,20 @@ What changes in each Atrio release. The section for a version is also the text o
   and load, and whether NUT will shut the server down cleanly. Without NUT there is a short note.
 - Two new kinds of push alerts, each with its own switch: a restart needed and security updates waiting a week; a
   UPS going on battery, its battery running low and the power coming back. Each is sent once.
+- **Restore all apps**, for starting over on a new machine: pick the backup folder (the one set, or a disk from the old
+  server), see every app that has backups there with its newest backup, whether it is installed here and whether its
+  key matches this server, tick the apps and restore them in a row. The server goes on with the others when one
+  fails, keeps going with the page closed, shows which app it is on (n of N), and ends with a summary, entries in
+  Activity and one push alert. Installed apps are left as they are unless ticked. In the backup center and the
+  command palette.
+
+**Fixed**
+
+- Restoring a backup made with another backup key now says to import the Atrio settings file that holds it first,
+  instead of calling the backup changed, and a server with no key yet no longer creates one while trying.
+- Restoring an app that is not installed no longer replaces data folders it finds already on the server: each is
+  renamed aside next to itself ("before restore" and the date) and the restore says so. A folder that is a disk of
+  its own cannot be set aside, so that app is not restored and its files stay as they are.
 
 ## 0.1.35 — 2026-12-03
 

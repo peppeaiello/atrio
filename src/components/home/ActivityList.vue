@@ -21,6 +21,8 @@ const ACTIONS = {
 	'update-app': ['arrow-up-circle-outline', '{app} was updated to a newer image of the same version, after a backup', '{app} was not updated: {detail}'],
 	'backup': ['archive-outline', 'Backup of {app} ({detail})', 'Backup of {app} failed: {detail}'],
 	'restore': ['backup-restore', '{app} went back to a backup', 'Restore of {app} failed: {detail}'],
+	// Restore all apps: "<restored> <failed> <made with another key> <left as they were>"
+	'restore-all': ['backup-restore', '{detail}', 'Restore all apps failed: {detail}'],
 	'delete': ['archive-remove-outline', 'A backup of {app} was deleted', 'A backup of {app} could not be deleted: {detail}'],
 	'destination': ['folder-outline', 'New backup folder: {detail}', 'The backup folder was not changed: {detail}'],
 	'schedule': ['calendar-clock', 'Automatic backups of {app}: {detail}', 'Automatic backups of {app} were not changed: {detail}'],
@@ -166,6 +168,15 @@ export default {
 					const name = event.detail.slice(words[0].length + 1)
 					const text = { online: '{name} is back on mains power', battery: '{name} went on battery: the power was out', low: '{name} was almost out of battery' }[words[0]]
 					return text ? this.$t(text, { name }) : event.detail
+				}
+				case 'restore-all': {
+					if (event.result === 'error') return this.$t(event.detail)
+					const [restored, failed, foreign, skipped] = words.map((word) => Number(word) || 0)
+					const parts = [this.$t('Apps restored: {done} of {total}', { done: restored, total: restored + failed + foreign })]
+					if (failed) parts.push(this.$t('{count} not restored', { count: failed }))
+					if (foreign) parts.push(this.$t('{count} need the backup key', { count: foreign }))
+					if (skipped) parts.push(this.$t('{count} left as they were', { count: skipped }))
+					return parts.join(' · ')
 				}
 				case 'verify': {
 					if (event.result === 'error') return this.$t(event.detail)

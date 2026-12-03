@@ -27,7 +27,7 @@ const STEPS = {
 	recreating: 'Starting the new version…',
 }
 // What a job is called; the others (looking around the server) are not jobs
-const JOBS = { backup: 'Backup', 'folder-backup': 'Backup', restore: 'Restore', 'folder-restore': 'Restore', 'update-app': 'Update' }
+const JOBS = { backup: 'Backup', 'folder-backup': 'Backup', restore: 'Restore', 'folder-restore': 'Restore', 'update-app': 'Update', 'restore-all': 'Restore all apps' }
 const STATE_ORDER = { failed: 0, never: 1, hand: 2, protected: 3 }
 
 export default {
@@ -58,6 +58,7 @@ export default {
 		},
 		jobText() {
 			if (!this.job) return ''
+			if (this.job.action === 'restore-all') return `${this.$t('Restore all apps')}: ${this.$t(STEPS[this.job.step] || 'Getting ready…')}`
 			const what = this.job.app === 'atrio' ? this.$t('Folders') : this.appTitle(this.job.app)
 			return `${what} · ${this.$t(JOBS[this.job.action])}: ${this.$t(STEPS[this.job.step] || 'Getting ready…')}`
 		},
@@ -246,6 +247,10 @@ export default {
 			if (row.key.startsWith('app:')) this.$EventBus.$emit('atrio:open-app', row.target, 'backup')
 			else this.$EventBus.$emit('atrio:open-folder-backups', row.target || undefined)
 		},
+		openRestoreAll() {
+			this.close()
+			this.$EventBus.$emit('atrio:open-restore-all')
+		},
 		copyInstall() {
 			copyText(this, this.install)
 		},
@@ -303,6 +308,14 @@ export default {
 							</dl>
 							<p v-if="!connected" class="atrio-backups-error" role="alert">{{ $t('This folder is not connected right now: plug in the disk or reconnect the folder, or choose another one.') }}</p>
 
+							<div class="atrio-center-restore">
+								<span>{{ $t('New machine? Put every app back from its backups at once.') }}</span>
+								<button class="atrio-button is-small" type="button" @click="openRestoreAll">
+									<b-icon icon="backup-restore" pack="mdi" size="is-16" />
+									{{ $t('Restore all apps') }}
+								</button>
+							</div>
+
 							<p v-if="!rows.length" class="atrio-config-empty">{{ $t('Nothing to back up yet. Install an app, or add a folder in Folder backups.') }}</p>
 
 							<template v-for="section in [{ id: 'apps', title: $t('Apps'), list: appRows }, { id: 'folders', title: $t('Folders'), list: folderRows }]" :key="section.id">
@@ -358,6 +371,23 @@ export default {
 		margin-top: auto;
 		font-size: 1.0625rem;
 		font-weight: 600;
+	}
+}
+
+.atrio-center-restore {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 0.75rem;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 0.5rem;
+	color: var(--atrio-text-muted);
+	font-size: 0.8125rem;
+
+	.atrio-button {
+		display: inline-flex;
+		gap: 0.375rem;
+		align-items: center;
 	}
 }
 

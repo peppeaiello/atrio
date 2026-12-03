@@ -18,6 +18,7 @@ const STEPS = {
 	downloading: 'Getting the backup from its folder…',
 	restoring: 'Putting the files back…',
 	starting: 'Starting the app…',
+	keeping: 'Setting aside the folders already here…',
 	waiting: 'Waiting for an automatic backup to finish…',
 	verifying: 'Checking the backups…',
 	pulling: 'Downloading the new version…',
@@ -184,8 +185,14 @@ export default {
 				cancelText: this.$t('Cancel'),
 				type: 'is-danger',
 				onConfirm: async () => {
-					if (await this.act(() => restoreApp(this.app, backup.id, backup.dest))) {
+					let status = null
+					if (await this.act(async () => { status = await restoreApp(this.app, backup.id, backup.dest) })) {
 						this.$buefy.toast.open({ message: this.$t('{title} is back to the backup of {time}', { title: escapeHtml(this.title), time: escapeHtml(this.when(backup.time)) }), type: 'is-success', duration: 6000 })
+						// Folders that were already there for an app that was not installed: renamed aside, never replaced
+						const kept = String(status?.message || '').startsWith('kept: ') ? status.message.slice(6).split('|').filter(Boolean) : []
+						if (kept.length) {
+							this.$buefy.toast.open({ message: escapeHtml(this.$t('The folders already here were kept as: {folders}', { folders: kept.join(', ') })), type: 'is-info', duration: 12000 })
+						}
 					}
 				},
 			})
