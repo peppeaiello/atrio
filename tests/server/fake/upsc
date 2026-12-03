@@ -1,0 +1,16 @@
+#!/bin/sh
+# A stand-in for NUT's upsc in the tests: `upsc -l` lists the files in $FAKE_DOCKER/ups/, and
+# `upsc NAME` prints $FAKE_DOCKER/ups/NAME. Without that folder, upsd is not answering.
+echo "upsc $*" >> "${FAKE_DOCKER:-/tmp}/calls.log"
+dir="$FAKE_DOCKER/ups"
+if [ ! -d "$dir" ]; then
+	echo "Error: Connection failure: Connection refused" >&2
+	exit 1
+fi
+if [ "$1" = -l ]; then
+	ls "$dir"
+	exit 0
+fi
+name="${1%@*}"
+[ -f "$dir/$name" ] || { echo "Error: Unknown UPS" >&2; exit 1; }
+cat "$dir/$name"

@@ -24,6 +24,8 @@ sandbox() {
 	export ATRIO_CASAOS_ENV="$SB/casaos.env" ATRIO_WWW="$SB/www" ATRIO_HEALTH_WAIT=4 ATRIO_HEALTH_STEADY=2
 	# Where atrio-backup puts the Docker Compose it downloads, never /usr/local/lib here
 	export ATRIO_COMPOSE_DIR="$SB/lib"
+	# System updates and the UPS (atrio-alerts): never this machine's own files
+	export ATRIO_RUN="$SB/run" ATRIO_APT_STATE="$SB/apt" ATRIO_DPKG_STATUS="$SB/dpkg-status" ATRIO_NUT="$SB/nut"
 	export PATH="$TESTS/fake:$PATH"
 	mkdir -p "$FAKE_DOCKER" "$ATRIO_STATE" "$ATRIO_APPS" "$ATRIO_APPDATA"
 	: > "$SB/casaos.env"

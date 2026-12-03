@@ -2,6 +2,18 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**New**
+
+- **System updates**: the hardware panel shows how many operating system updates are waiting, how many are security
+  updates, when the package lists were last refreshed and whether a restart is needed, with the command to update by
+  hand. Atrio only reads what apt already knows: it never installs anything. Also in Settings → System.
+- **UPS**: when NUT watches a UPS, the hardware panel shows whether it is on mains or on battery, its charge, runtime
+  and load, and whether NUT will shut the server down cleanly. Without NUT there is a short note.
+- Two new kinds of push alerts, each with its own switch: a restart needed and security updates waiting a week; a
+  UPS going on battery, its battery running low and the power coming back. Each is sent once.
+
 ## 0.1.35 — 2026-12-03
 
 **Fixed**

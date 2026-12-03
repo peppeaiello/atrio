@@ -39,6 +39,8 @@ const ACTIONS = {
 	'atrio-update': ['update', 'Atrio {detail} installed'],
 	'tailscale': ['vpn', '{detail}', '{detail}'],
 	// Backup checks: "<fine> <damaged> <not reachable> <made with another key>"; {app} is the app or folder, or nothing for all
+	// A UPS watched by NUT (atrio-alerts): "<online|battery|low> <name>"
+	'ups': ['power-plug-outline', '{detail}', '{detail}'],
 	'verify': ['shield-check-outline', '{detail}', 'Backups could not be checked: {detail}'],
 }
 
@@ -159,6 +161,11 @@ export default {
 				case 'app-down': {
 					const what = { 'restarting': 'Keeps restarting', 'crashed': 'Stopped on its own', 'unhealthy': 'Not healthy', 'no-answer': 'Not answering' }[words[0]]
 					return what ? this.$t(what).toLowerCase() + (words[0] === 'crashed' && words[1] ? ` (${words[1]})` : '') : event.detail
+				}
+				case 'ups': {
+					const name = event.detail.slice(words[0].length + 1)
+					const text = { online: '{name} is back on mains power', battery: '{name} went on battery: the power was out', low: '{name} was almost out of battery' }[words[0]]
+					return text ? this.$t(text, { name }) : event.detail
 				}
 				case 'verify': {
 					if (event.result === 'error') return this.$t(event.detail)

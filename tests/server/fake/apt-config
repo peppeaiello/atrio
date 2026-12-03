@@ -1,0 +1,4 @@
+#!/bin/sh
+# A stand-in for apt-config in the tests: `dump` prints $FAKE_DOCKER/apt-config
+[ "$1" = dump ] && cat "$FAKE_DOCKER/apt-config" 2>/dev/null
+exit 0

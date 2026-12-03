@@ -24,6 +24,8 @@ const DEFAULTS = {
 	APP_UPDATES: '1',
 	APP_DOWN: '1',
 	UPDATES: '1',
+	OS_UPDATES: '1',
+	UPS: '1',
 	DISK_LIMIT: '90',
 	TEMP_LIMIT: '85',
 	QUIET: '0',
@@ -113,6 +115,8 @@ export default {
 				{ key: 'APP_UPDATES', label: this.$t('Apps updated') },
 				{ key: 'APP_DOWN', label: this.$t('Apps that stop working, and when they are back') },
 				{ key: 'UPDATES', label: this.$t('New Atrio versions') },
+				{ key: 'OS_UPDATES', label: this.$t('System restart needed, security updates waiting a week') },
+				{ key: 'UPS', label: this.$t('UPS on battery, low battery and power back') },
 			]
 		},
 		statusText() {
