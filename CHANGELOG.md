@@ -19,6 +19,16 @@ What changes in each Atrio release. The section for a version is also the text o
   fails, keeps going with the page closed, shows which app it is on (n of N), and ends with a summary, entries in
   Activity and one push alert. Installed apps are left as they are unless ticked. In the backup center and the
   command palette.
+- **What fills the disk**: for each disk, the space taken by app images (and the part no app uses), Docker's build
+  cache, each app's data and logs, Atrio's backups and the largest folders under /DATA and the other data disks. The
+  server reads it at low priority and on its own, so backups and updates never wait for it; it gives up on a folder
+  that takes too long and never reads network folders. The result is kept with its date and read again on
+  request. From the Storage widget, Settings → Storage and the command palette.
+- A guided cleanup there, each step asked first: remove the unused images, clear the build cache, and empty the log
+  of an app whose logs grew very large while it keeps running. Old backups and big folders link to the backup center
+  and to Files: nothing is deleted from there.
+- The "disk almost full" push alert says where to see what fills it.
+- Chinese translations for folder backups, the Compose file view, major updates and the backup center.
 
 **Fixed**
 

@@ -286,6 +286,10 @@ export default {
       this.closeSettings(false)
       this.$EventBus.$emit('atrio:open-tailscale')
     },
+    openDiskUsage() {
+      this.closeSettings(false)
+      this.$EventBus.$emit('atrio:open-disk-usage')
+    },
 
     /**
      * @description: Show SideBar
@@ -771,6 +775,16 @@ export default {
                   <b-switch v-model="autoUsbMount" class="mr-0" @update:model-value="usbAutoMount" />
                 </div>
                 <UnusedImages />
+                <div class="atrio-setting-row">
+                  <b-icon icon="chart-donut" pack="mdi" size="is-20" />
+                  <span class="atrio-setting-label">
+                    {{ $t('What fills the disk') }}
+                    <small class="atrio-setting-note">{{ $t('What takes the space on each disk, and what can be cleaned up safely') }}</small>
+                  </span>
+                  <button class="atrio-button is-small" type="button" @click="openDiskUsage">
+                    {{ $t('Open') }}
+                  </button>
+                </div>
               </section>
 
               <section class="atrio-settings-section">

@@ -2,7 +2,9 @@
 """A stand-in for docker in the tests of the services on the server (tests/server).
 
 State lives in $FAKE_DOCKER, as JSON: containers (id, project, service, ref, image, state, mounts) and
-images (id, size, created, tags, digests, optional labels). Registry images that `compose pull` can fetch are in
+images (id, size, created, tags, digests, optional labels). A container's json log file is
+containers/<id>/<id>-json.log in that folder (Docker's root), or `log`/`logtype` when set. `docker system df`
+prints df: { type: [size, reclaimable] } as Docker writes them (1.5GB), when set. Registry images that `compose pull` can fetch are in
 registry: { ref: { id, digest } }. Files in that folder change its behaviour:
   pull-fails     compose pull fails
   crash          containers started from an image named in it (one per line) keep restarting
@@ -104,6 +106,9 @@ def matches(container, labels):
 
 
 def inspect_container(c, fmt, state):
+    if '.LogPath' in fmt:
+        log = c.get('log', os.path.join(DIR, 'containers', c['id'], c['id'] + '-json.log'))
+        return f"{c['id']}|{c['project']}|/{c['id']}|{c.get('logtype', 'json-file')}|{log}\n"
     if '.Mounts' in fmt:
         return ''.join(m + '\n' for m in c['mounts'])
     if fmt.startswith('{{.Id}}'):
@@ -257,6 +262,19 @@ def main(args):
         for c in state['containers']:
             if c['state'] == 'running':
                 out.write(f"{c['id']}\t{c.get('cpu', 1.5)}%\t{c.get('mem', 100)}MiB / 15.39GiB\n")
+        return 0
+    if args[:2] == ['system', 'df']:
+        default = {'Images': [f"{sum(i['size'] for i in state['images'])}B", '0B (0%)'], 'Containers': ['0B', '0B'],
+                   'Local Volumes': ['0B', '0B'], 'Build Cache': ['0B', '0B']}
+        df = state.get('df', default)
+        out.write(''.join(f"{kind}\t{size}\t{free}\n" for kind, (size, free) in df.items()))
+        return 0
+    if args[:2] == ['builder', 'prune']:
+        if flag('prune-fails'):
+            return 1
+        if 'df' in state:
+            state['df']['Build Cache'] = ['0B', '0B']
+        save(state)
         return 0
     if args[:1] == ['info']:
         out.write(DIR + '\n')

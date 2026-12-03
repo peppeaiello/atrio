@@ -8,7 +8,7 @@
     "build:messagebus": "node message_bus.build.mjs",
     "preview": "vite preview",
     "test:server": "bash tests/server/run.sh",
-    "test:ui": "node --no-warnings --test tests/ui/compose.test.mjs tests/ui/history.test.mjs tests/ui/changelog.test.mjs tests/ui/versions.test.mjs tests/ui/osupdates.test.mjs tests/ui/ups.test.mjs tests/ui/restoreall.test.mjs"
+    "test:ui": "node --no-warnings --test tests/ui/compose.test.mjs tests/ui/history.test.mjs tests/ui/changelog.test.mjs tests/ui/versions.test.mjs tests/ui/osupdates.test.mjs tests/ui/ups.test.mjs tests/ui/restoreall.test.mjs tests/ui/diskUsage.test.mjs"
   },
   "installConfig": {
     "hoistingLimits": "workspaces"

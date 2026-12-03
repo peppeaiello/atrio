@@ -267,6 +267,7 @@ read_request() {
 		scan|backup|restore|delete|destination|forget|schedule|export-settings|import-settings|images|remove-images|check-updates|update-app|ignore-updates|auto-updates|network|disk-test|tailscale) ;;
 		folders|overview|folder-save|folder-backup|folder-restore|folder-delete|folder-remove) ;;
 		verify|restore-list|restore-all) ;;
+		disk-usage|disk-usage-quick|disk-prune-cache|disk-trim-logs) ;;
 		*) ACTION=""; APP=""; ID=""; fail "Unknown request" ;;
 	esac
 	if ! [[ "$APP" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
@@ -3246,6 +3247,532 @@ do_tailscale() {
 	write_status done "" ""
 }
 
+# --- What fills the disk ------------------------------------------------------------------------
+
+# For each disk: Docker's images (and the part no container uses), the build cache, the containers'
+# logs, the folders of each app, Atrio's backups and the largest folders under /DATA and the other
+# data disks. Read on request (ACTION=disk-usage) at the lowest priority, each folder with a time
+# limit, network folders never, and kept in disk-usage.json with the time it was read. The only
+# things removed here are the ones the guided cleanup asks for, after the web UI asked the person:
+# the build cache (disk-prune-cache) and one app's logs (disk-trim-logs). Unused images go through
+# remove-images above; backups and folders are never removed from here.
+DU_JSON="$STATE/disk-usage.json"
+# Its two parts: the slow one (folders) stays when the quick one (disks, Docker, logs) is read
+# again after a cleanup
+DU_PARTS="$STATE/disk-usage"
+DATA_ROOT="${ATRIO_DATA_ROOT:-/DATA}"
+# How long one folder may take, and the whole scan
+DU_WAIT="${ATRIO_DU_WAIT:-60}"
+DU_LIMIT="${ATRIO_DU_LIMIT:-900}"
+# The largest folders listed under each data folder, and how many of them are looked at one level deeper
+DU_TOP=10
+DU_DEEPER=5
+DU_END=0
+DU_PARTIAL=false
+# Mount point -> its type, and the mount points that are another view of a disk already listed
+declare -A DU_TYPE=()
+declare -A DU_SAME=()
+DU_DISKS=()
+
+# Disks of this machine, and file systems that may not answer (shares, clouds): those are never read
+du_is_disk() {
+	case "$1" in
+		ext2|ext3|ext4|xfs|btrfs|zfs|f2fs|jfs|reiserfs|bcachefs|ntfs|ntfs3|fuseblk|exfat|vfat|hfsplus|fuse.mergerfs) return 0 ;;
+	esac
+	return 1
+}
+
+du_is_remote() {
+	case "$1" in
+		fuse.mergerfs) return 1 ;;
+		nfs|nfs4|cifs|smb3|smbfs|sshfs|davfs|9p|glusterfs|ceph|afs|ncpfs|fuse.*) return 0 ;;
+	esac
+	return 1
+}
+
+# The kernel's table of mounts: reading it never waits on a network folder. "point<tab>type<tab>device"
+# lines; ATRIO_MOUNTS is a file with the same lines, for the tests.
+du_mount_lines() {
+	if [ -n "${ATRIO_MOUNTS:-}" ]; then
+		cat "$ATRIO_MOUNTS"
+		return 0
+	fi
+	local target type source
+	# -r writes a space in a name as \x20
+	timeout 20 findmnt -rn -o TARGET,FSTYPE,SOURCE 2>/dev/null | while read -r target type source; do
+		printf '%b\t%s\t%b\n' "$target" "$type" "$source"
+	done
+}
+
+du_read_mounts() {
+	local target type source device docker_root
+	declare -A seen=()
+	docker_root=$(du_docker_root)
+	DU_TYPE=() DU_SAME=() DU_DISKS=()
+	while IFS=$'\t' read -r target type source; do
+		[ -n "$target" ] && [ -n "$type" ] || continue
+		DU_TYPE["$target"]="$type"
+		du_is_disk "$type" || continue
+		case "$target" in
+			/boot|/boot/*|/snap|/snap/*|/var/snap/*|/run/*) continue ;;
+		esac
+		[ -n "$docker_root" ] && case "$target" in "$docker_root"/*) continue ;; esac
+		# The same disk mounted twice (a bind mount, a btrfs subvolume shows its path in brackets) counts once
+		device="${source%%\[*}"
+		if [ -n "$device" ] && [ -n "${seen["$device"]:-}" ]; then
+			DU_SAME["$target"]="${seen["$device"]}"
+			continue
+		fi
+		[ -n "$device" ] && seen["$device"]="$target"
+		DU_DISKS+=("$target")
+	done < <(du_mount_lines)
+}
+
+# The mount point a path is on (the disk listed for it)
+du_mount_of() {
+	local path="$1"
+	while [ -z "${DU_TYPE["$path"]+x}" ] && [ "$path" != / ] && [ -n "$path" ]; do
+		path=$(dirname "$path")
+	done
+	[ -n "$path" ] || path=/
+	printf '%s' "${DU_SAME["$path"]:-$path}"
+}
+
+du_type_of() {
+	local path="$1"
+	while [ -z "${DU_TYPE["$path"]+x}" ] && [ "$path" != / ] && [ -n "$path" ]; do
+		path=$(dirname "$path")
+	done
+	printf '%s' "${DU_TYPE["${path:-/}"]:-}"
+}
+
+# Why a folder is not read: on a network folder or on something that is not a disk; nothing when it can be
+du_skip_reason() {
+	local type
+	type=$(du_type_of "$1")
+	if du_is_remote "$type"; then
+		printf 'network'
+	elif [ -n "$type" ] && ! du_is_disk "$type"; then
+		printf 'other'
+	fi
+}
+
+# du of a folder on its own disk ($2: how deep it lists, 0 for the total only): "bytes<tab>path" lines.
+# Returns 2 when the scan is out of time and 1 when this folder took longer than DU_WAIT.
+du_measure() {
+	local left out code
+	left=$(( DU_END - SECONDS ))
+	[ "$left" -gt 0 ] || return 2
+	[ "$left" -lt "$DU_WAIT" ] || left="$DU_WAIT"
+	out=$(timeout -k 5 "$left" du -xb --max-depth="$2" -- "$1" 2>/dev/null)
+	code=$?
+	case "$code" in 124|137) return 1 ;; esac
+	[ -n "$out" ] || return 1
+	printf '%s\n' "$out"
+}
+
+# One folder's total in DU_BYTES, or -1 with the reason in DU_WHY (timeout, time, network, other, absent)
+DU_BYTES=-1
+DU_WHY=""
+du_total() {
+	local out code
+	DU_BYTES=-1
+	DU_WHY=$(du_skip_reason "$1")
+	[ -z "$DU_WHY" ] || return 0
+	if ! timeout 20 test -e "$1"; then
+		DU_WHY=absent
+		return 0
+	fi
+	out=$(du_measure "$1" 0)
+	code=$?
+	if [ "$code" -eq 2 ]; then
+		DU_WHY=time
+		DU_PARTIAL=true
+	elif [ "$code" -ne 0 ]; then
+		DU_WHY=timeout
+	else
+		DU_BYTES=$(printf '%s\n' "$out" | tail -n 1 | cut -f1 | tr -cd '0-9')
+		DU_BYTES="${DU_BYTES:-0}"
+	fi
+}
+
+du_docker_root() {
+	command -v docker >/dev/null || return 0
+	timeout 60 docker info -f '{{.DockerRootDir}}' 2>/dev/null | head -n 1
+}
+
+# "type<tab>size<tab>reclaimable" from docker system df, in bytes (it writes 1.5GB, 12.3kB, 0B (0%))
+du_docker_df() {
+	timeout 300 docker system df --format '{{.Type}}{{"\t"}}{{.Size}}{{"\t"}}{{.Reclaimable}}' 2>/dev/null | LC_ALL=C awk -F'\t' '
+		function bytes(text,   number, unit, times) {
+			sub(/ .*/, "", text)
+			number = text + 0
+			unit = text
+			sub(/^[0-9.]+/, "", unit)
+			times = (unit == "kB" || unit == "KB") ? 1e3 : unit == "MB" ? 1e6 : unit == "GB" ? 1e9 : unit == "TB" ? 1e12 : unit == "PB" ? 1e15 : 1
+			return sprintf("%.0f", number * times)
+		}
+		NF >= 2 { print $1 "\t" bytes($2) "\t" bytes($3) }'
+}
+
+# "id<tab>app<tab>log type<tab>log file" for each container; app is its compose project, or its own name
+du_log_files() {
+	local ids
+	ids=$(docker ps -aq --no-trunc 2>/dev/null)
+	[ -n "$ids" ] || return 0
+	# shellcheck disable=SC2086
+	# "|", not tabs: an empty field (no project, no log file yet) must stay a field
+	docker inspect -f '{{.Id}}|{{index .Config.Labels "com.docker.compose.project"}}|{{.Name}}|{{.HostConfig.LogConfig.Type}}|{{.LogPath}}' $ids 2>/dev/null |
+		while IFS='|' read -r id project name type path; do
+			name="${name#/}"
+			printf '%s\t%s\t%s\t%s\n' "$id" "${project:-$name}" "$type" "$path"
+		done
+}
+
+# Bytes of a log file and of the older ones Docker rotated next to it
+du_log_bytes() {
+	local dir base
+	dir=$(dirname "$1")
+	base=$(basename "$1")
+	timeout 20 find "$dir" -maxdepth 1 -type f -name "$base*" -printf '%s\n' 2>/dev/null | awk '{ sum += $1 } END { printf "%.0f", sum }'
+}
+
+# The quick part: each disk's size, Docker's space and the logs of each app
+du_quick() {
+	local mount size used avail first=1 line type total reclaim root dmount images="" containers=0 volumes=0 cache=0 cache_free=0
+	local images_size=0 images_free=0 unused=0 unused_count=0 id app path bytes
+	du_read_mounts
+	mkdir -p "$DU_PARTS"
+	{
+		printf '"quick_time":"%s","disks":[' "$(date -Iseconds)"
+		for mount in ${DU_DISKS[@]+"${DU_DISKS[@]}"}; do
+			line=$(timeout 20 df -B1 --output=size,used,avail -- "$mount" 2>/dev/null | tail -n 1)
+			read -r size used avail <<< "$line"
+			[[ "$size" =~ ^[0-9]+$ ]] && [ "$size" -gt 0 ] || continue
+			[ "$first" = 1 ] || printf ','
+			first=0
+			printf '{"mount":"%s","type":"%s","size":%s,"used":%s,"avail":%s}' "$(json "$mount")" "$(json "${DU_TYPE["$mount"]}")" "$size" "${used:-0}" "${avail:-0}"
+		done
+		printf ']'
+		if command -v docker >/dev/null && root=$(du_docker_root) && [ -n "$root" ]; then
+			while IFS=$'\t' read -r type total reclaim; do
+				case "$type" in
+					Images) images_size="$total"; images_free="$reclaim" ;;
+					Containers) containers="$total" ;;
+					"Local Volumes") volumes="$total" ;;
+					"Build Cache") cache="$total"; cache_free="$reclaim" ;;
+				esac
+			done < <(du_docker_df)
+			# The images no container and no installed app uses, as remove-images sees them. Written aside
+			# and moved in place: a cleanup under the backup lock can write the same list meanwhile.
+			local list="$IMAGES_INDEX"
+			IMAGES_INDEX="$list.$$"
+			write_images
+			IMAGES_INDEX="$list"
+			mv "$IMAGES_INDEX.$$" "$IMAGES_INDEX" 2>/dev/null
+			unused=$(sed -n 's/.*"total":\([0-9]*\).*/\1/p' "$IMAGES_INDEX")
+			unused_count=$(grep -o '"id":"' "$IMAGES_INDEX" | wc -l)
+			dmount=$(du_mount_of "$root")
+			printf ',"docker":{"available":true,"root":"%s","mount":"%s","images":%s,"images_reclaimable":%s,"unused":%s,"unused_count":%s,"containers":%s,"volumes":%s,"build_cache":%s,"build_reclaimable":%s}' \
+				"$(json "$root")" "$(json "$dmount")" "$images_size" "$images_free" "${unused:-0}" "$unused_count" "$containers" "$volumes" "$cache" "$cache_free"
+			printf ',"logs":['
+			first=1
+			while IFS=$'\t' read -r app bytes path; do
+				[ "$first" = 1 ] || printf ','
+				first=0
+				printf '{"app":"%s","bytes":%s,"mount":"%s"}' "$(json "$app")" "$bytes" "$(json "$(du_mount_of "$path")")"
+			done < <(du_log_files | while IFS=$'\t' read -r id app type path; do
+					[ "$type" = json-file ] && [ -n "$path" ] || continue
+					printf '%s\t%s\t%s\n' "$app" "$(du_log_bytes "$path")" "$path"
+				done | awk -F'\t' '{ sum[$1] += $2; where[$1] = $3 } END { for (app in sum) printf "%s\t%.0f\t%s\n", app, sum[app], where[app] }' | sort -t$'\t' -k2,2nr)
+			printf ']'
+		else
+			printf ',"docker":{"available":false},"logs":[]'
+		fi
+	} > "$DU_PARTS/quick.$$"
+	mv "$DU_PARTS/quick.$$" "$DU_PARTS/quick"
+}
+
+# "path<tab>bytes<tab>why" for the entries of a folder listing ("bytes<tab>path" lines of du), largest first
+du_entry_json() {
+	printf '{"path":"%s","mount":"%s","bytes":%s,"depth":%s,"why":"%s"}' "$(json "$1")" "$(json "$(du_mount_of "$1")")" "$2" "$3" "$4"
+}
+
+# The slow part: the folders of each app, the backups and the largest folders
+du_folders() {
+	local file name path size first inner outer mount root child out code why total deeper grand
+	local -a kept=()
+	declare -A owners=() sizes=() whys=()
+	declare -a app_names=() roots=()
+	declare -A app_folders=()
+	DU_END=$(( SECONDS + DU_LIMIT ))
+	DU_PARTIAL=false
+	du_read_mounts
+	# Each app's folders, as the backups find them: the ones its containers use, not the system's
+	if command -v docker >/dev/null; then
+		for file in "$APPS"/*/docker-compose.yml; do
+			[ -f "$file" ] || continue
+			name=$(basename "$(dirname "$file")")
+			[[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || continue
+			APP="$name"
+			kept=()
+			while IFS= read -r path; do
+				[ -n "$path" ] && allowed_folder "$path" || continue
+				# Inside a folder of the same app already listed (sorted: the outer one comes first)
+				for outer in ${kept[@]+"${kept[@]}"}; do
+					case "$path/" in "$outer"/*) continue 2 ;; esac
+				done
+				kept+=("$path")
+				app_folders["$name"]+="$path"$'\n'
+				owners["$path"]=$(( ${owners["$path"]:-0} + 1 ))
+			done < <(mounted_folders)
+			app_names+=("$name")
+		done
+		APP=atrio
+	fi
+	mkdir -p "$DU_PARTS"
+	{
+		printf '"time":"%s","apps":[' "$(date -Iseconds)"
+		first=1
+		for name in ${app_names[@]+"${app_names[@]}"}; do
+			[ "$first" = 1 ] || printf ','
+			first=0
+			printf '{"app":"%s","folders":[' "$(json "$name")"
+			inner=1
+			while IFS= read -r path; do
+				[ -n "$path" ] || continue
+				if [ -z "${sizes["$path"]+x}" ]; then
+					du_total "$path"
+					sizes["$path"]="$DU_BYTES"
+					whys["$path"]="$DU_WHY"
+				fi
+				[ "$inner" = 1 ] || printf ','
+				inner=0
+				printf '{"path":"%s","mount":"%s","bytes":%s,"shared":%s,"why":"%s"}' "$(json "$path")" "$(json "$(du_mount_of "$path")")" \
+					"${sizes["$path"]}" "$([ "${owners["$path"]}" -gt 1 ] && echo true || echo false)" "${whys["$path"]}"
+			done <<< "${app_folders["$name"]:-}"
+			printf ']}'
+		done
+		# Atrio's backups, in each backup folder used so far
+		printf '],"backups":['
+		first=1
+		while IFS=$'\t' read -r path mount; do
+			[ -n "$path" ] || continue
+			du_total "$path"
+			size="$DU_BYTES"
+			why="$DU_WHY"
+			# A backup disk that is not plugged in leaves an empty folder on the main disk
+			[ -n "$mount" ] && [ "$why" != network ] && [ "$(du_mount_of "$path")" != "$mount" ] && { size=-1; why=absent; }
+			[ "$first" = 1 ] || printf ','
+			first=0
+			printf '{"path":"%s","mount":"%s","bytes":%s,"why":"%s"}' "$(json "$path")" "$(json "$(du_mount_of "$path")")" "$size" "$why"
+		done < <(known_folders)
+		# The largest folders under /DATA and under the other data disks, two levels deep
+		printf '],"folders":['
+		[ -d "$DATA_ROOT" ] && roots+=("$DATA_ROOT")
+		for mount in "${!DU_TYPE[@]}"; do
+			[ "$mount" = "$DATA_ROOT" ] || [ -n "${DU_SAME["$mount"]:-}" ] && continue
+			case "$mount" in
+				"$DATA_ROOT"/*|/media/*|/mnt/*|/srv|/srv/*) roots+=("$mount") ;;
+			esac
+		done
+		first=1
+		while IFS= read -r root; do
+			[ -n "$root" ] || continue
+			# A data folder of the list inside another one is listed with it: only network folders, as such
+			why=$(du_skip_reason "$root")
+			if [ -n "$why" ]; then
+				[ "$why" = network ] || continue
+				[ "$first" = 1 ] || printf ','
+				first=0
+				du_entry_json "$root" -1 0 "$why"
+				continue
+			fi
+			total=0
+			deeper=0
+			[ "$first" = 1 ] || printf ','
+			first=0
+			{
+				while IFS= read -r child; do
+					[ -n "$child" ] || continue
+					# Another disk or a network folder mounted here: listed on its own
+					if [ -n "${DU_TYPE["$child"]+x}" ]; then
+						why=$(du_skip_reason "$child")
+						[ "$why" = network ] && printf '%s\037-1\037%s\037\n' "$child" network
+						continue
+					fi
+					out=$(du_measure "$child" 1)
+					code=$?
+					if [ "$code" -ne 0 ]; then
+						[ "$code" = 2 ] && { DU_PARTIAL=true; why=time; } || why=timeout
+						printf '%s\037-1\037%s\037\n' "$child" "$why"
+						continue
+					fi
+					size=$(printf '%s\n' "$out" | tail -n 1 | cut -f1 | tr -cd '0-9')
+					# The largest folders inside it on the same line, "bytes:path" separated by \036
+					grand=$(printf '%s\n' "$out" | sed '$d' | sort -t$'\t' -k1,1nr | head -n 5 | awk -F'\t' '{ printf "%s%s:%s", (NR > 1 ? "\036" : ""), $1, $2 }')
+					printf '%s\037%s\037\037%s\n' "$child" "${size:-0}" "$grand"
+				done < <(timeout -k 5 20 find "$root" -mindepth 1 -maxdepth 1 ! -name $'*\n*' 2>/dev/null)
+			} > "$DU_PARTS/children.$$"
+			total=$(awk -F'\037' '$2 > 0 { sum += $2 } END { printf "%.0f", sum }' "$DU_PARTS/children.$$")
+			du_entry_json "$root" "$total" 0 ""
+			# Read ones largest first, then the ones that were not read
+			while IFS=$'\037' read -r child size why grand; do
+				printf ','
+				du_entry_json "$child" "$size" 1 "$why"
+				if [ "$size" -gt 0 ] && [ "$deeper" -lt "$DU_DEEPER" ] && [ -n "$grand" ]; then
+					deeper=$((deeper + 1))
+					while IFS= read -r path; do
+						[ -n "$path" ] || continue
+						printf ','
+						du_entry_json "${path#*:}" "${path%%:*}" 2 ""
+					done < <(printf '%s\n' "$grand" | tr '\036' '\n')
+				fi
+			done < <({ awk -F'\037' '$2 >= 0' "$DU_PARTS/children.$$" | sort -t$'\037' -k2,2nr | head -n "$DU_TOP"; awk -F'\037' '$2 < 0' "$DU_PARTS/children.$$"; })
+			rm -f "$DU_PARTS/children.$$"
+		done < <(printf '%s\n' ${roots[@]+"${roots[@]}"} | sort -u)
+		printf '],"partial":%s' "$DU_PARTIAL"
+	} > "$DU_PARTS/folders.tmp"
+	mv "$DU_PARTS/folders.tmp" "$DU_PARTS/folders"
+}
+
+# disk-usage.json from its two parts, replaced in one step: the web UI never reads half of it
+du_write() {
+	local folders='"time":"","apps":[],"backups":[],"folders":[],"partial":false'
+	local quick='"quick_time":"","disks":[],"docker":{"available":false},"logs":[]'
+	local scanning=false started=""
+	[ -s "$DU_PARTS/folders" ] && folders=$(cat "$DU_PARTS/folders")
+	[ -s "$DU_PARTS/quick" ] && quick=$(cat "$DU_PARTS/quick")
+	if du_scan_running; then
+		scanning=true
+		started=$(cat "$DU_PARTS/started" 2>/dev/null)
+	fi
+	mkdir -p "$DU_PARTS"
+	printf '{%s,%s,"scanning":%s,"scan_started":"%s"}\n' "$quick" "$folders" "$scanning" "$(json "$started")" > "$DU_JSON.$$"
+	chmod 644 "$DU_JSON.$$"
+	mv "$DU_JSON.$$" "$DU_JSON"
+}
+
+# The full scan runs on its own, outside the backup lock: it only reads, and it can take minutes, while
+# backups, restores and updates must not wait for it. One at a time, by an flock on DU_LOCK, which the
+# kernel lets go when the scan ends in any way (killed, a restart): a lock file left behind holds nothing.
+DU_LOCK="$STATE/disk-usage.lock"
+du_scan_running() {
+	[ -f "$DU_LOCK" ] || return 1
+	! flock -n "$DU_LOCK" true 2>/dev/null
+}
+
+# Started by do_disk_usage, as `atrio-backup --disk-scan`
+du_scan_child() {
+	# Nothing here may touch the status of the request being served, nor what the backups clean up on exit
+	write_status() { :; }
+	fail() { exit 1; }
+	trap - EXIT
+	trap 'exit 143' TERM INT HUP
+	exec 8>"$DU_LOCK"
+	flock -n 8 || exit 0
+	ACTION=disk-usage
+	APP=atrio
+	read_conf
+	mkdir -p "$DU_PARTS"
+	date -Iseconds > "$DU_PARTS/started"
+	du_write
+	du_low_priority
+	du_quick
+	du_folders
+	# Let go first, so that the result says the scan is over
+	exec 8>&-
+	du_write
+}
+
+# Starts the scan and returns: "started", or "running" when one is already going on
+du_start_scan() {
+	local waited=0
+	if du_scan_running; then
+		write_status done "" running
+		return 0
+	fi
+	# The service is a oneshot unit: systemd stops what is left in it when this run ends, so the scan
+	# gets a unit of its own. Elsewhere (the tests) it is a process of its own.
+	if [ -n "${INVOCATION_ID:-}" ] && command -v systemd-run >/dev/null; then
+		systemd-run --quiet --collect --unit="atrio-disk-scan-$$" --setenv=ATRIO_BACKUP_LOCKED=1 \
+			--property=Nice=19 --property=IOSchedulingClass=idle "$(readlink -f "$0")" --disk-scan >/dev/null 2>&1 \
+			|| fail "The disks could not be read"
+	else
+		ATRIO_BACKUP_LOCKED=1 setsid bash "$0" --disk-scan </dev/null >/dev/null 2>&1 9>&- &
+	fi
+	# Until it holds its lock, so that the next look at the result sees it running
+	until du_scan_running || [ "$waited" -ge 10 ]; do
+		sleep 0.5
+		waited=$((waited + 1))
+	done
+	write_status done "" started
+}
+
+# The scan reads every folder: it must not slow the apps down
+du_low_priority() {
+	renice -n 19 -p $$ >/dev/null 2>&1
+	command -v ionice >/dev/null && ionice -c 3 -p $$ >/dev/null 2>&1
+	return 0
+}
+
+du_fail() {
+	log_activity "$ACTION" error "$([ "$APP" = atrio ] || printf '%s' "$APP")" "$1"
+	fail "$1"
+}
+
+# Docker's build cache: only used to build images again, which apps from the App Store never do
+do_disk_prune_cache() {
+	local before after
+	command -v docker >/dev/null || du_fail "Docker is not available"
+	before=$(docker_free)
+	timeout 900 docker builder prune -a -f >/dev/null 2>&1 || du_fail "The build cache could not be cleared"
+	after=$(docker_free)
+	du_quick
+	du_write
+	after=$(( ${after:-0} > ${before:-0} ? after - before : 0 ))
+	log_activity disk-prune-cache ok "" "$after"
+	write_status done "" "$after"
+}
+
+# Empties the log file of each container of the app while it runs: Docker writes the next lines at
+# the start of the empty file. Only the json files Docker keeps for its own containers, nothing else.
+do_disk_trim_logs() {
+	local root id app type path size freed=0 count=0
+	[ "$APP" != atrio ] || du_fail "Unknown app"
+	command -v docker >/dev/null || du_fail "Docker is not available"
+	root=$(du_docker_root)
+	[ -n "$root" ] || du_fail "Docker is not available"
+	while IFS=$'\t' read -r id app type path; do
+		[ "$app" = "$APP" ] && [ "$type" = json-file ] || continue
+		[[ "$id" =~ ^[A-Za-z0-9_-]+$ ]] || continue
+		[ "$path" = "$root/containers/$id/$id-json.log" ] && [ -f "$path" ] && ! [ -L "$path" ] || continue
+		size=$(stat -c %s -- "$path" 2>/dev/null) || continue
+		truncate -s 0 -- "$path" 2>/dev/null || du_fail "The logs could not be cleared"
+		freed=$((freed + size))
+		count=$((count + 1))
+	done < <(du_log_files)
+	[ "$count" -gt 0 ] || du_fail "This app has no logs to clear"
+	du_quick
+	du_write
+	log_activity disk-trim-logs ok "$APP" "$freed"
+	write_status done "" "$freed"
+}
+
+do_disk_usage() {
+	case "$ACTION" in
+		disk-usage) du_start_scan ;;
+		disk-usage-quick)
+			write_status running scanning
+			du_quick
+			du_write
+			write_status done "" ""
+			;;
+		disk-prune-cache) write_status running removing; do_disk_prune_cache ;;
+		disk-trim-logs) write_status running removing; do_disk_trim_logs ;;
+	esac
+}
+
 # --- Main -------------------------------------------------------------------------------------
 
 case "${1:-}" in
@@ -3301,6 +3828,10 @@ case "${1:-}" in
 		write_status running preparing
 		need_compose
 		do_restore
+		exit 0
+		;;
+	--disk-scan)
+		du_scan_child
 		exit 0
 		;;
 	--auto-update-app)
@@ -3366,6 +3897,10 @@ case "$ACTION" in
 		write_status done "" ""
 		exit 0
 		;;
+esac
+# What fills the disk: the scan also works without Docker
+case "$ACTION" in
+	disk-usage|disk-usage-quick|disk-prune-cache|disk-trim-logs) do_disk_usage; exit 0 ;;
 esac
 command -v docker >/dev/null || fail "Docker is not available"
 case "$ACTION" in

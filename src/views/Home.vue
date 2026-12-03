@@ -9,6 +9,7 @@ import CommandPalette from '@/components/home/CommandPalette.vue'
 import AppDetailsPanel from '@/components/home/AppDetailsPanel.vue'
 import HardwarePanel from '@/components/home/HardwarePanel.vue'
 import NetworkPanel from '@/components/home/NetworkPanel.vue'
+import DiskUsagePanel from '@/components/home/DiskUsagePanel.vue'
 import FolderBackups from '@/components/home/FolderBackups.vue'
 import BackupCenter from '@/components/home/BackupCenter.vue'
 import RestoreAll from '@/components/home/RestoreAll.vue'
@@ -37,6 +38,7 @@ export default {
     AppDetailsPanel,
     HardwarePanel,
     NetworkPanel,
+    DiskUsagePanel,
     FolderBackups,
     BackupCenter,
     RestoreAll,
@@ -397,6 +399,7 @@ export default {
     <AppDetailsPanel />
     <HardwarePanel />
     <NetworkPanel />
+    <DiskUsagePanel />
     <FolderBackups />
     <BackupCenter />
     <RestoreAll />

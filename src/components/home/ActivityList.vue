@@ -36,6 +36,9 @@ const ACTIONS = {
 	'auto-updates': ['update', '{detail}'],
 	'auto-update': ['arrow-up-circle-outline', '{app} was updated automatically to a newer image of the same version, after a backup', '{app} was not updated automatically: {detail}'],
 	'remove-images': ['layers-remove', '{detail}', 'Unused images were not all removed: {detail}'],
+	// What fills the disk: {detail} is the bytes freed
+	'disk-trim-logs': ['text-box-remove-outline', 'The logs of {app} were cleared ({detail})', 'The logs of {app} were not cleared: {detail}'],
+	'disk-prune-cache': ['hammer-wrench', 'Docker\'s build cache was cleared ({detail})', 'The build cache was not cleared: {detail}'],
 	'export-settings': ['download-outline', 'Settings saved to a file', 'Settings could not be saved: {detail}'],
 	'import-settings': ['upload-outline', 'Settings loaded from a file', 'Settings could not be loaded: {detail}'],
 	'atrio-update': ['update', 'Atrio {detail} installed'],
@@ -134,6 +137,8 @@ export default {
 					const [count, freed] = words.map(Number)
 					return event.result === 'ok' ? this.$t('{count} unused images removed', { count: count || 0 }) + (freed > 0 ? ` (${this.size(freed)})` : '') : this.$t(event.detail)
 				}
+				case 'disk-trim-logs':
+				case 'disk-prune-cache': return event.result === 'ok' ? this.size(Number(words[0]) || 0) : this.$t(event.detail)
 				case 'disk-health': return words[0] === 'replace'
 					? this.$t('Disk {device} may fail soon: back up its data and plan to replace it', { device: words[1] })
 					: this.$t('Disk {device} shows the first signs of trouble', { device: words[1] })
