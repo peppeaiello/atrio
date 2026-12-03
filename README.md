@@ -12,7 +12,7 @@
 The atrium is the room you walk through when you enter a home. Atrio wants to be that for your home server: the first
 thing you see, clean and quick to get around.
 
-Atrio is a fork of [CasaOS-UI](https://github.com/IceWhaleTech/CasaOS-UI) by [IceWhale Technology](https://github.com/IceWhaleTech).
+Atrio started as a fork of [CasaOS-UI](https://github.com/IceWhaleTech/CasaOS-UI) by [IceWhale Technology](https://github.com/IceWhaleTech).
 It talks to the standard CasaOS backend, so it replaces only the web interface: your apps, settings and data stay
 the same.
 
