@@ -640,3 +640,33 @@ export async function updateApp(vm, name, title, { quiet = false } = {}) {
 	if (backupId) watchUpdate(vm, name, title, backupId)
 	return 'started'
 }
+
+// --- What fills the disk: the scan and the guided cleanup (see plugins/diskUsage.js) ----------------
+
+/** The last scan, with its time (null before the first one). */
+export function loadDiskUsage() {
+	return readJson(`${STATE}/disk-usage.json`)
+}
+
+/** Reads every disk again (minutes on big disks), or only the disks and Docker with `quick`. */
+export async function scanDiskUsage(quick = false) {
+	await run({ ACTION: quick ? 'disk-usage-quick' : 'disk-usage', APP: 'atrio' })
+	return loadDiskUsage()
+}
+
+/** The unused images as the last scan listed them, for remove-images: [{ id, size, created, tags }]. */
+export async function lastUnusedImages() {
+	return (await readJson(`${STATE}/images.json`))?.images || []
+}
+
+/** Clears Docker's build cache; resolves with the bytes freed. */
+export async function pruneBuildCache() {
+	const status = await run({ ACTION: 'disk-prune-cache', APP: 'atrio' })
+	return Number(status.message) || 0
+}
+
+/** Empties the json logs of an app's containers while they run; resolves with the bytes freed. */
+export async function trimAppLogs(app) {
+	const status = await run({ ACTION: 'disk-trim-logs', APP: app })
+	return Number(status.message) || 0
+}

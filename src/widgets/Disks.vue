@@ -9,6 +9,10 @@
 					<div class="widget-title is-flex-grow-1">
 						{{ $t('Storage') }}
 					</div>
+					<!-- Atrio: what takes the space on each disk -->
+					<button :aria-label="$t('What fills the disk')" :title="$t('What fills the disk')" class="widget-icon-button atrio-widget-button is-flex-shrink-0 mr-1" type="button" @click="$EventBus.$emit('atrio:open-disk-usage')">
+						<b-icon custom-size="mdi-18px" icon="chart-donut" pack="mdi"></b-icon>
+					</button>
 					<div class="widget-icon-button is-flex-shrink-0" @click="showDiskManagement">
 						<b-icon icon="settings-outline" pack="casa" size="is-20"></b-icon>
 					</div>
