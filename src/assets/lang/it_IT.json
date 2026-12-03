@@ -1444,5 +1444,7 @@
   "The build cache was not cleared: {detail}": "La cache di build non è stata svuotata: {detail}",
   "The build cache could not be cleared": "Non è stato possibile svuotare la cache di build",
   "This app has no logs to clear": "Questa app non ha log da svuotare",
-  "The logs could not be cleared": "Non è stato possibile svuotare i log"
+  "The logs could not be cleared": "Non è stato possibile svuotare i log",
+  "The disks could not be read": "Non è stato possibile leggere i dischi",
+  "A data folder of this app is already used by another app on this server: it cannot be set aside, so the app was not restored. Nothing was changed": "Una cartella dati di questa app è già usata da un'altra app su questo server: non può essere messa da parte, quindi l'app non è stata ripristinata. Non è stato cambiato nulla"
 }

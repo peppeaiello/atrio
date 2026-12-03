@@ -1444,5 +1444,7 @@
   "The build cache was not cleared: {detail}": "The build cache was not cleared: {detail}",
   "The build cache could not be cleared": "The build cache could not be cleared",
   "This app has no logs to clear": "This app has no logs to clear",
-  "The logs could not be cleared": "The logs could not be cleared"
+  "The logs could not be cleared": "The logs could not be cleared",
+  "The disks could not be read": "The disks could not be read",
+  "A data folder of this app is already used by another app on this server: it cannot be set aside, so the app was not restored. Nothing was changed": "A data folder of this app is already used by another app on this server: it cannot be set aside, so the app was not restored. Nothing was changed"
 }
