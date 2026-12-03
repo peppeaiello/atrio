@@ -225,6 +225,18 @@ check "a network folder read lately is left for later" is "$(noted)" "$before"
 echo $(( $(date +%s) - 700000 )) > "$last"
 ATRIO_VERIFY_REMOTE_EVERY=0 ATRIO_VERIFY_ANYTIME=1 shimmed findmnt bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
 check "and read again after that" test "$(noted)" != "$before"
+# Four rounds may take a few hours less than 28 days; three are not enough
+for days in 21 27; do
+	old=$(date -Iseconds -d "$days days ago -20 hours")
+	VKEY="web/$fresh" OLD="$old" awk -F'\t' -v OFS='\t' '$1 == ENVIRON["VKEY"] { $2 = ENVIRON["OLD"] } 1' "$checks" > "$checks.new" && mv "$checks.new" "$checks"
+	echo $(( $(date +%s) - 700000 )) > "$last"
+	ATRIO_VERIFY_ANYTIME=1 shimmed findmnt bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+	if [ "$days" = 21 ]; then
+		check "after three weeks it is still left for later" is "$(noted)" "$old"
+	else
+		check "the fourth weekly round reads it" test "$(noted)" != "$old"
+	fi
+done
 
 # Another key (another server, or replaced by an import): not damage, and no alert for each backup
 alerts

@@ -2003,13 +2003,14 @@ read_backup() {
 }
 
 # A backup on a network folder or a cloud drive read less than four weeks ago: the weekly round leaves
-# it for later, as reading it again means downloading it
+# it for later, as reading it again means downloading it. 26 days and not 28: a round may start a little
+# less than a week after the last one, and the fourth would come just too early.
 read_lately() {
 	local time
 	[ -f "$CHECKS" ] && dest_is_remote || return 1
 	time=$(VKEY="$1" awk -F'\t' '$1 == ENVIRON["VKEY"] && $3 != "unreachable" { print $2 }' "$CHECKS")
 	[ -n "$time" ] && time=$(date -d "$time" +%s 2>/dev/null) || return 1
-	[ $(($(date +%s) - time)) -lt "${ATRIO_VERIFY_REMOTE_EVERY:-2419200}" ]
+	[ $(($(date +%s) - time)) -lt "${ATRIO_VERIFY_REMOTE_EVERY:-2246400}" ]
 }
 
 # $1 key, $2 .info, $3 archive, $4 label, $5 id
