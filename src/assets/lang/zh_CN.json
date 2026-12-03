@@ -1296,5 +1296,6 @@
   "The backup folder is too slow or not answering": "备份文件夹太慢或没有响应",
   "Made by an older Atrio without a signature: it can only be restored from the default backup folder": "由不带签名的旧版 Atrio 生成:只能从默认备份文件夹恢复",
   "Last automatic backup failed": "上次自动备份失败",
-  "Check the backups": "检查备份"
+  "Check the backups": "检查备份",
+  "1 image, {size}: an old version left after an update or an uninstall": "1 个镜像,{size}:更新或卸载后留下的旧版本"
 }

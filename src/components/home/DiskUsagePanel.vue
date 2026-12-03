@@ -346,7 +346,7 @@ export default {
 								<li v-if="clean.images > 0">
 									<span class="atrio-space-label">
 										{{ $t('Unused app images') }}
-										<small>{{ $t('{count} images, {size}: old versions left after updates and uninstalls', { count: clean.imageCount, size: size(clean.images) }) }}</small>
+										<small>{{ clean.imageCount === 1 ? $t('1 image, {size}: an old version left after an update or an uninstall', { size: size(clean.images) }) : $t('{count} images, {size}: old versions left after updates and uninstalls', { count: clean.imageCount, size: size(clean.images) }) }}</small>
 									</span>
 									<button :disabled="busy" class="atrio-button is-small" type="button" @click="askImages">{{ $t('Remove') }}</button>
 								</li>
@@ -389,6 +389,11 @@ export default {
 <style lang="scss">
 .atrio-space {
 	width: min(40rem, calc(100% - 2rem));
+
+	// A fixed title: on a phone it wraps instead of being cut, like the backup panels
+	.atrio-sheet-head .atrio-sheet-title h2 {
+		white-space: normal;
+	}
 
 	h3 {
 		margin: 0 0 0.5rem;
