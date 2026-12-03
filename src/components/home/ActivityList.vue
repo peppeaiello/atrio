@@ -178,9 +178,9 @@ export default {
 					if (event.result === 'error') return this.$t(event.detail)
 					const [restored, failed, foreign, skipped] = words.map((word) => Number(word) || 0)
 					const parts = [this.$t('Apps restored: {done} of {total}', { done: restored, total: restored + failed + foreign })]
-					if (failed) parts.push(this.$t('{count} not restored', { count: failed }))
-					if (foreign) parts.push(this.$t('{count} need the backup key', { count: foreign }))
-					if (skipped) parts.push(this.$t('{count} left as they were', { count: skipped }))
+					if (failed) parts.push(failed === 1 ? this.$t('1 not restored') : this.$t('{count} not restored', { count: failed }))
+					if (foreign) parts.push(foreign === 1 ? this.$t('1 needs the backup key') : this.$t('{count} need the backup key', { count: foreign }))
+					if (skipped) parts.push(skipped === 1 ? this.$t('1 left as it was') : this.$t('{count} left as they were', { count: skipped }))
 					return parts.join(' · ')
 				}
 				case 'verify': {

@@ -1447,5 +1447,9 @@
   "The logs could not be cleared": "The logs could not be cleared",
   "The disks could not be read": "The disks could not be read",
   "A data folder of this app is already used by another app on this server: it cannot be set aside, so the app was not restored. Nothing was changed": "A data folder of this app is already used by another app on this server: it cannot be set aside, so the app was not restored. Nothing was changed",
-  "1 image, {size}: an old version left after an update or an uninstall": "1 image, {size}: an old version left after an update or an uninstall"
+  "1 image, {size}: an old version left after an update or an uninstall": "1 image, {size}: an old version left after an update or an uninstall",
+  "1 not restored": "1 not restored",
+  "1 needs the backup key": "1 needs the backup key",
+  "1 left as it was": "1 left as it was",
+  "1 folder already here set aside": "1 folder already here set aside"
 }

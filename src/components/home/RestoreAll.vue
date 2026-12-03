@@ -306,7 +306,7 @@ export default {
 								</template>
 								<template v-else>
 									<strong>{{ $t('Apps restored: {done} of {total}', { done: summary.restored, total: summary.total - summary.skipped }) }}</strong>
-									<small>{{ [summary.failed ? $t('{count} not restored', { count: summary.failed }) : '', summary.foreign ? $t('{count} need the backup key', { count: summary.foreign }) : '', summary.skipped ? $t('{count} left as they were', { count: summary.skipped }) : '', summary.kept ? $t('{count} folders already here set aside', { count: summary.kept }) : ''].filter(Boolean).join(' · ') }}</small>
+									<small>{{ [summary.failed ? (summary.failed === 1 ? $t('1 not restored') : $t('{count} not restored', { count: summary.failed })) : '', summary.foreign ? (summary.foreign === 1 ? $t('1 needs the backup key') : $t('{count} need the backup key', { count: summary.foreign })) : '', summary.skipped ? (summary.skipped === 1 ? $t('1 left as it was') : $t('{count} left as they were', { count: summary.skipped })) : '', summary.kept ? (summary.kept === 1 ? $t('1 folder already here set aside') : $t('{count} folders already here set aside', { count: summary.kept })) : ''].filter(Boolean).join(' · ') }}</small>
 								</template>
 								<div :class="{ 'is-failed': !restoring && (summary.failed || summary.foreign) }" class="atrio-restore-all-bar">
 									<span :style="{ width: `${Math.round((restoring ? progress.share : 1) * 100)}%` }" />

@@ -1447,5 +1447,9 @@
   "The logs could not be cleared": "Non è stato possibile svuotare i log",
   "The disks could not be read": "Non è stato possibile leggere i dischi",
   "A data folder of this app is already used by another app on this server: it cannot be set aside, so the app was not restored. Nothing was changed": "Una cartella dati di questa app è già usata da un'altra app su questo server: non può essere messa da parte, quindi l'app non è stata ripristinata. Non è stato cambiato nulla",
-  "1 image, {size}: an old version left after an update or an uninstall": "1 immagine, {size}: una versione vecchia rimasta dopo un aggiornamento o una disinstallazione"
+  "1 image, {size}: an old version left after an update or an uninstall": "1 immagine, {size}: una versione vecchia rimasta dopo un aggiornamento o una disinstallazione",
+  "1 not restored": "1 non ripristinata",
+  "1 needs the backup key": "1 ha bisogno della chiave dei backup",
+  "1 left as it was": "1 lasciata com'era",
+  "1 folder already here set aside": "1 cartella già presente messa da parte"
 }
