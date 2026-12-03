@@ -8,6 +8,9 @@ import { ice_i18n } from '@/mixins/base/common-i18n'
 import { diskId, loadAppUsage, loadDiskTemps, loadHistory } from '@/plugins/history'
 import HistoryStrips from '@/components/home/HistoryStrips.vue'
 import { startDiskTest } from '@/plugins/appBackup'
+import { copyText } from '@/plugins/copyText'
+import { osUpdatesLevel, parseOsUpdates, UPDATE_COMMAND } from '@/plugins/osUpdates'
+import { NUT_HOME, parseUps, runtimeParts, upsLevel, upsTitle, UPSMON_DOCS } from '@/plugins/ups'
 
 const POLL_MS = 3000
 // The history's one hue, checked for contrast on the panel's dark surface (dataviz validator)
@@ -16,6 +19,10 @@ const COLORS = ['#0aa5c4']
 const DISKS = '/var/lib/casaos/atrio/disks.json'
 // SELFTEST=0 there turns the scheduled self-tests off
 const ALERTS_CONF = '/var/lib/casaos/atrio/alerts.conf'
+// Operating system updates (hourly) and the UPS (every 5 minutes), read by atrio-alerts
+const OS_UPDATES = '/var/lib/casaos/atrio/os-updates.json'
+const UPS = '/var/lib/casaos/atrio/ups.json'
+const UPS_STATES = { online: 'On mains', battery: 'On battery', low: 'Low battery', unknown: 'Unknown' }
 const VERDICTS = { good: 'Good', watch: 'Keep an eye on it', replace: 'Replace soon', unknown: 'No SMART data' }
 const REASONS = {
 	'failed': 'The disk says its own health check failed.',
@@ -76,6 +83,12 @@ export default {
 			testing: '',
 			autoTests: true,
 			savingAutoTests: false,
+			// null without the files (an older service on the server)
+			osUpdates: null,
+			ups: null,
+			updateCommand: UPDATE_COMMAND,
+			nutHome: NUT_HOME,
+			upsmonDocs: UPSMON_DOCS,
 		}
 	},
 	computed: {
@@ -135,16 +148,21 @@ export default {
 	},
 	methods: {
 		renderSize,
-		// `section`: 'disks' scrolls to the disks once they are there
+		// `section`: 'disks' scrolls to the disks once they are there, 'updates' to the system updates
 		async show(section) {
 			this.scrollToDisks = section === 'disks'
-			if (this.open) return
+			this.scrollToUpdates = section === 'updates'
+			if (this.open) {
+				this.revealUpdates()
+				return
+			}
 			this.returnFocus = document.activeElement
 			this.open = true
 			this.unit = storedUnit()
 			this.$nextTick(() => this.$refs.sheet?.focus())
 			this.loadDisks()
 			this.loadHistory()
+			this.loadSystemCare()
 			// Machine details and the sensor list are read once per page load
 			if (!this.info) {
 				this.loading = true
@@ -153,6 +171,7 @@ export default {
 				this.groups = groups
 				this.loading = false
 				this.revealDisks()
+				this.revealUpdates()
 			}
 			await this.poll()
 			this.revealDisks()
@@ -162,6 +181,7 @@ export default {
 		close() {
 			this.open = false
 			this.scrollToDisks = false
+			this.scrollToUpdates = false
 			clearInterval(this.timer)
 			this.$nextTick(() => restoreFocus(this.returnFocus))
 		},
@@ -226,6 +246,52 @@ export default {
 			}
 			this.revealDisks()
 			if (this.disks) this.loadAutoTests()
+		},
+		// --- Operating system updates and UPS: read only, written by atrio-alerts ---
+		async loadSystemCare() {
+			const read = (path) => this.$api.file.getContent(path)
+				.then((res) => (res.data.success === 200 ? String(res.data.data ?? '') : ''), () => '')
+			const [updates, ups] = await Promise.all([read(OS_UPDATES), read(UPS)])
+			this.osUpdates = parseOsUpdates(updates)
+			this.ups = parseUps(ups)
+			this.revealUpdates()
+		},
+		revealUpdates() {
+			if (!this.scrollToUpdates || !this.info || !this.osUpdates) return
+			this.scrollToUpdates = false
+			this.$nextTick(() => setTimeout(() => this.$refs.updates?.scrollIntoView({ block: 'start' }), 150))
+		},
+		osLevel() {
+			return osUpdatesLevel(this.osUpdates)
+		},
+		osSummary() {
+			const info = this.osUpdates
+			if (!info?.supported) return info?.reboot ? this.$t('Restart needed') : ''
+			if (info.security) return this.$t('Security updates: {count}', { count: info.security })
+			if (info.upgradable) return this.$t('Updates: {count}', { count: info.upgradable })
+			return info.reboot ? this.$t('Restart needed') : this.$t('Up to date')
+		},
+		days(n) {
+			return n === 0 ? this.$t('today') : n === 1 ? this.$t('yesterday') : this.$t('{n} days ago', { n })
+		},
+		listsText() {
+			const info = this.osUpdates
+			if (info.listsAge === null) return '—'
+			const when = this.days(info.listsAge)
+			return info.autoLists ? this.$t('{when}, on their own every day', { when }) : when
+		},
+		copyUpdate() {
+			copyText(this, this.updateCommand)
+		},
+		upsLevel,
+		upsTitle,
+		upsState(ups) {
+			return this.$t(UPS_STATES[ups.state] || UPS_STATES.unknown)
+		},
+		runtime(seconds) {
+			const parts = runtimeParts(seconds)
+			if (!parts) return ''
+			return parts.hours ? this.$t('{hours} h, {minutes} min', parts) : this.$t('{n} min', { n: parts.minutes })
 		},
 		async loadAutoTests() {
 			try {
@@ -424,6 +490,46 @@ export default {
 							</dl>
 						</section>
 
+						<section v-if="osUpdates" ref="updates" class="atrio-hardware-care">
+							<div class="atrio-hardware-disk-head">
+								<span :class="osLevel()" class="atrio-hardware-dot" />
+								<h3>{{ $t('System updates') }}</h3>
+								<span :class="osLevel()" class="atrio-hardware-verdict">{{ osSummary() }}</span>
+							</div>
+							<p v-if="!osUpdates.supported" class="atrio-hardware-muted">
+								{{ $t('Updates are shown on Debian, Ubuntu and other systems that use apt. This one does not.') }}
+							</p>
+							<dl class="atrio-sheet-info">
+								<template v-if="osUpdates.supported">
+									<dt>{{ $t('Available') }}</dt>
+									<dd>{{ osUpdates.upgradable ? osUpdates.upgradable : $t('Nothing to install') }}</dd>
+									<dt>{{ $t('Security') }}</dt>
+									<dd :title="osUpdates.securityPkgs.join(', ')">
+										{{ osUpdates.security ? osUpdates.security : $t('Nothing to install') }}<span v-if="osUpdates.security && osUpdates.securityDays" class="atrio-hardware-muted"> · {{ osUpdates.securityDays === 1 ? $t('waiting since yesterday') : $t('waiting for {n} days', { n: osUpdates.securityDays }) }}</span>
+									</dd>
+									<dt>{{ $t('Package lists') }}</dt>
+									<dd>{{ listsText() }}</dd>
+									<template v-if="osUpdates.autoUpgrade">
+										<dt>{{ $t('Automatic') }}</dt>
+										<dd>{{ $t('Security updates install on their own') }}</dd>
+									</template>
+								</template>
+								<dt>{{ $t('System restart') }}</dt>
+								<dd :title="osUpdates.rebootPkgs.join(', ')">{{ osUpdates.reboot ? $t('Needed to finish installing updates') : $t('Not needed') }}</dd>
+							</dl>
+							<p v-if="osUpdates.reboot && osUpdates.rebootPkgs.length" class="atrio-hardware-muted atrio-hardware-care-note">
+								{{ $t('Asked by: {packages}', { packages: osUpdates.rebootPkgs.join(', ') }) }}
+							</p>
+							<p v-if="osUpdates.supported && osUpdates.stale" class="atrio-hardware-muted atrio-hardware-care-note">
+								{{ $t('The package lists were refreshed {n} days ago: newer updates may be missing here. The command below refreshes them first.', { n: osUpdates.listsAge }) }}
+							</p>
+							<template v-if="osUpdates.supported && (osUpdates.upgradable || osUpdates.stale)">
+								<p class="atrio-hardware-muted atrio-hardware-care-note">{{ $t('Atrio only reads these and never installs anything. To update, run this in a terminal on the server:') }}</p>
+								<button :title="$t('Copy')" class="atrio-hardware-code" type="button" @click="copyUpdate">{{ updateCommand }}</button>
+							</template>
+							<p v-if="osUpdates.reboot" class="atrio-hardware-muted atrio-hardware-care-note">{{ $t('Restart the server from Settings when it suits you: the apps stop for a few minutes.') }}</p>
+						</section>
+
 						<section>
 							<h3>{{ $t('Processor') }}</h3>
 							<div v-if="live?.cpu" class="atrio-hardware-meter">
@@ -470,6 +576,52 @@ export default {
 							<p v-if="live.memory.swapTotal" class="atrio-hardware-muted atrio-hardware-swap">
 								Swap: {{ renderSize(live.memory.swapUsed) }} / {{ renderSize(live.memory.swapTotal) }}
 							</p>
+						</section>
+
+						<section v-if="ups" class="atrio-hardware-care">
+							<h3>{{ $t('UPS') }}</h3>
+							<p v-if="ups.nut === 'missing'" class="atrio-hardware-muted">
+								{{ $t('No UPS watched: NUT (Network UPS Tools) is not installed. When NUT watches a UPS, its battery and power cuts show here.') }}
+								<a :href="nutHome" rel="noopener noreferrer" target="_blank">{{ $t('About NUT') }}</a>
+							</p>
+							<p v-else-if="ups.nut === 'unreachable'" class="atrio-hardware-muted">{{ $t('NUT is installed but its server (upsd) does not answer.') }}</p>
+							<p v-else-if="ups.nut === 'none'" class="atrio-hardware-muted">{{ $t('NUT is installed but no UPS is set up in it.') }}</p>
+							<template v-else>
+								<div v-for="item in ups.upses" :key="item.name" class="atrio-hardware-disk">
+									<div class="atrio-hardware-disk-head">
+										<span :class="upsLevel(item)" class="atrio-hardware-dot" />
+										<strong :title="item.status ? `${item.name} · ${item.status}` : item.name">{{ upsTitle(item) }}</strong>
+										<span :class="upsLevel(item)" class="atrio-hardware-verdict">{{ upsState(item) }}</span>
+									</div>
+									<div v-if="item.charge !== null" class="atrio-hardware-meter atrio-hardware-ups-charge">
+										<div class="atrio-hardware-meter-text">
+											<span>{{ $t('Battery') }}</span>
+											<span>{{ item.charge }}%</span>
+										</div>
+										<div :class="upsLevel(item)" class="atrio-hardware-bar is-ups"><span :style="{ width: `${item.charge}%` }" /></div>
+									</div>
+									<dl class="atrio-sheet-info">
+										<template v-if="item.runtime !== null">
+											<dt>{{ $t('Runtime') }}</dt>
+											<dd>{{ runtime(item.runtime) }}</dd>
+										</template>
+										<template v-if="item.load !== null">
+											<dt>{{ $t('UPS load') }}</dt>
+											<dd>{{ item.load }}%</dd>
+										</template>
+									</dl>
+								</div>
+							</template>
+							<template v-if="ups.nut !== 'missing'">
+								<p v-if="ups.shutdown === 'yes'" class="atrio-hardware-muted atrio-hardware-care-note">
+									{{ $t('NUT shuts the server down cleanly when the battery runs low.') }}
+								</p>
+								<p v-else class="atrio-config-hint atrio-hardware-care-note">
+									{{ ups.shutdown === 'unknown' ? $t('Atrio could not read the settings of upsmon, the part of NUT that shuts the server down.') : $t('NUT is not set to shut the server down when the battery runs low: the server would just switch off. Set up upsmon to do it; Atrio never shuts the server down itself.') }}
+									<a :href="upsmonDocs" rel="noopener noreferrer" target="_blank">{{ $t('How to set up upsmon') }}</a>
+								</p>
+							</template>
+							<p v-if="ups.nut === 'ok'" class="atrio-hardware-muted atrio-hardware-care-note">{{ $t('Read every 5 minutes. A power cut, a low battery and the power coming back send a push alert.') }}</p>
 						</section>
 
 						<section v-if="history !== false">
@@ -856,6 +1008,65 @@ export default {
 		width: 100%;
 		background: #818cf8;
 		transition: height 0.4s ease;
+	}
+}
+
+.atrio-hardware-care {
+	.atrio-hardware-disk-head {
+		margin-bottom: 0.625rem;
+
+		h3 {
+			margin-bottom: 0 !important;
+		}
+	}
+
+	// Long package lists and hints wrap on a phone instead of being cut
+	.atrio-sheet-info dd {
+		overflow: visible;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	a {
+		color: var(--atrio-accent);
+	}
+}
+
+.atrio-hardware-care-note {
+	margin-top: 0.5rem;
+}
+
+.atrio-hardware-code {
+	display: block;
+	width: 100%;
+	margin-top: 0.375rem;
+	padding: 0.5rem 0.75rem;
+	border: 0;
+	border-radius: 0.5rem;
+	background: rgba(0, 0, 0, 0.35);
+	color: var(--atrio-text);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 0.75rem;
+	text-align: left;
+	word-break: break-all;
+	cursor: copy;
+}
+
+.atrio-hardware-ups-charge {
+	margin-top: 0.625rem;
+}
+
+.atrio-hardware-bar.is-ups {
+	span {
+		background: var(--atrio-ok);
+	}
+
+	&.is-warm span {
+		background: var(--atrio-warn);
+	}
+
+	&.is-hot span {
+		background: #f87171;
 	}
 }
 

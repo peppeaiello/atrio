@@ -265,6 +265,11 @@ export default {
       this.closeSettings(false)
       this.$EventBus.$emit('atrio:open-hardware')
     },
+    // The operating system's updates and restart, in the hardware panel
+    openSystemUpdates() {
+      this.closeSettings(false)
+      this.$EventBus.$emit('atrio:open-hardware', 'updates')
+    },
     openActivity() {
       this.closeSettings(false)
       this.$EventBus.$emit('atrio:open-activity')
@@ -800,6 +805,16 @@ export default {
                   <b-icon icon="chip" pack="mdi" size="is-20" />
                   <span class="atrio-setting-label">{{ $t('Hardware details') }}</span>
                   <button class="atrio-button is-small" type="button" @click="openHardware">
+                    {{ $t('Open') }}
+                  </button>
+                </div>
+                <div class="atrio-setting-row">
+                  <b-icon icon="package-up" pack="mdi" size="is-20" />
+                  <span class="atrio-setting-label">
+                    {{ $t('System updates') }}
+                    <small class="atrio-setting-note">{{ $t('Updates of the operating system and whether a restart is needed') }}</small>
+                  </span>
+                  <button class="atrio-button is-small" type="button" @click="openSystemUpdates">
                     {{ $t('Open') }}
                   </button>
                 </div>

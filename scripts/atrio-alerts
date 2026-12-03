@@ -38,6 +38,8 @@ DISK=1 HEALTH=1 TEMP=1 APPS_CHANGES=1 APP_UPDATES=1 UPDATES=1 APP_DOWN=1 DISK_LI
 QUIET=0 QUIET_FROM=23:00 QUIET_TO=07:00 MUTE=""
 # Scheduled SMART self-tests of the disks (they run inside the disk, also with alerts off)
 SELFTEST=1
+# Operating system updates (restart needed, security updates left waiting) and the UPS through NUT
+OS_UPDATES=1 UPS=1
 QUEUE="$STATE/alerts-queue"
 
 read_conf() {
@@ -46,7 +48,7 @@ read_conf() {
 	while IFS='=' read -r key value; do
 		value="${value%$'\r'}"
 		case "$key" in
-			ENABLED | DISK | HEALTH | TEMP | APPS | APP_UPDATES | UPDATES | APP_DOWN | QUIET | SELFTEST)
+			ENABLED | DISK | HEALTH | TEMP | APPS | APP_UPDATES | UPDATES | APP_DOWN | QUIET | SELFTEST | OS_UPDATES | UPS)
 				[[ "$value" =~ ^[01]$ ]] || continue
 				[ "$key" = APPS ] && key=APPS_CHANGES
 				printf -v "$key" '%s' "$value" ;;
@@ -1128,6 +1130,215 @@ check_updates() {
 	send "$(text update_title)" "$(text update_body "$latest")" 3 "arrow_up" && memory_set update_sent "$latest"
 }
 
+# --- Operating system updates and UPS ----------------------------------------------------------
+# Read only: Atrio never installs packages, never refreshes the package lists and never shuts the
+# machine down. What apt already knows and what NUT reports go to os-updates.json and ups.json for
+# the hardware panel; a restart needed, security updates left waiting and power cuts send an alert,
+# each once.
+
+OS_JSON="$STATE/os-updates.json"
+UPS_JSON="$STATE/ups.json"
+RUN_DIR="${ATRIO_RUN:-/var/run}"
+APT_STATE="${ATRIO_APT_STATE:-/var/lib/apt}"
+DPKG_STATUS="${ATRIO_DPKG_STATUS:-/var/lib/dpkg/status}"
+NUT_DIR="${ATRIO_NUT:-/etc/nut}"
+APT_CMD="${ATRIO_APT:-apt}"
+UPSC="${ATRIO_UPSC:-upsc}"
+# Security updates waiting this many days send an alert
+SECURITY_DAYS=7
+
+system_text() {
+	local id="$1"; shift
+	if [ "$LANGUAGE" = it ]; then
+		case "$id" in
+			reboot_title) echo "Riavvio necessario" ;;
+			reboot_body) echo "Il server va riavviato per completare gli aggiornamenti del sistema${1:+ ($1)}. Riavvialo quando ti è comodo." ;;
+			security_title) echo "Aggiornamenti di sicurezza in attesa" ;;
+			security_body) echo "Gli aggiornamenti di sicurezza del sistema operativo aspettano da $2 giorni: $1 da installare. Installali da un terminale sul server: sudo apt update && sudo apt upgrade" ;;
+			battery_title) echo "UPS a batteria" ;;
+			battery_body) echo "$1 va a batteria: manca la corrente${2:+. Carica: $2%}." ;;
+			low_title) echo "Batteria dell'UPS scarica" ;;
+			low_body) echo "$1 ha la batteria quasi scarica${2:+ ($2%)}: il server potrebbe spegnersi presto." ;;
+			back_title) echo "Corrente tornata" ;;
+			back_body) echo "$1 è di nuovo alimentato dalla rete elettrica." ;;
+		esac
+	else
+		case "$id" in
+			reboot_title) echo "Restart needed" ;;
+			reboot_body) echo "The server needs a restart to finish installing system updates${1:+ ($1)}. Restart it when it suits you." ;;
+			security_title) echo "Security updates waiting" ;;
+			security_body) echo "Security updates for the operating system have been waiting for $2 days: $1 to install. Install them from a terminal on the server: sudo apt update && sudo apt upgrade" ;;
+			battery_title) echo "UPS on battery" ;;
+			battery_body) echo "$1 is running on battery: the power is out${2:+. Charge: $2%}." ;;
+			low_title) echo "UPS battery low" ;;
+			low_body) echo "$1 is almost out of battery${2:+ ($2%)}: the server may switch off soon." ;;
+			back_title) echo "Power back" ;;
+			back_body) echo "$1 is back on mains power." ;;
+		esac
+	fi
+}
+
+# Names as a comma list, only the characters package and UPS names use
+name_list() {
+	tr -cd 'A-Za-z0-9.+:_@\n-' | awk 'NF && !seen[$0]++' | head -n "${1:-30}" | tr '\n' ',' | sed 's/,$//'
+}
+
+mtime() {
+	stat -c %Y "$1" 2>/dev/null
+}
+
+# What apt already knows, without refreshing its lists: "upgradable security security-names".
+# Security updates come from an archive named *-security (Debian and Ubuntu alike).
+apt_upgradable() {
+	LC_ALL=C timeout 120 "$APT_CMD" list --upgradable 2>/dev/null | awk '
+		/^[^ \/]+\/[^ ]+ / {
+			split($1, part, "/")
+			total++
+			if (part[2] ~ /security/) { security++; names = names part[1] "\n" }
+		}
+		END { printf "%d\t%d\t", total, security; printf "%s", names }' | {
+		IFS=$'\t' read -r total security first
+		printf '%s\t%s\t%s\n' "$total" "$security" "$( { printf '%s\n' "$first"; cat; } | name_list 30)"
+	}
+}
+
+# An APT::Periodic setting ("1" each day, "0" off), as apt-config reads it from /etc/apt
+apt_periodic() {
+	command -v apt-config >/dev/null || return 0
+	LC_ALL=C timeout 20 apt-config dump 2>/dev/null | sed -n "s/^APT::Periodic::$1 \"\([0-9A-Za-z]*\)\";$/\1/p" | tail -n 1
+}
+
+check_os_updates() {
+	local now reboot=0 pkgs="" last lists dpkg line total security names since
+	now=$(date +%s)
+	# The restart: on every run, it costs nothing
+	if [ -e "$RUN_DIR/reboot-required" ]; then
+		reboot=1
+		pkgs=$(name_list 20 < "$RUN_DIR/reboot-required.pkgs" 2>/dev/null)
+		if [ "$(memory_get os_reboot)" != 1 ]; then
+			if [ "${SEND_OS:-1}" != 1 ] || send "$(system_text reboot_title)" "$(system_text reboot_body "${pkgs//,/, }")" 4 "arrows_counterclockwise"; then
+				memory_set os_reboot 1
+			fi
+		fi
+	else
+		memory_set os_reboot 0
+	fi
+	if ! command -v "$APT_CMD" >/dev/null; then
+		printf '{"time":"%s","supported":false,"reboot":%s,"reboot_pkgs":"%s"}\n' "$(date -Iseconds)" \
+			"$([ "$reboot" = 1 ] && echo true || echo false)" "$(json_text "$pkgs")" > "$OS_JSON.tmp"
+		chmod 644 "$OS_JSON.tmp" && mv "$OS_JSON.tmp" "$OS_JSON"
+		return 0
+	fi
+	# The packages: once an hour, and soon after the lists were refreshed or packages installed
+	lists=$(mtime "$APT_STATE/periodic/update-success-stamp")
+	[ -n "$lists" ] || lists=$(mtime "$APT_STATE/lists")
+	dpkg=$(mtime "$DPKG_STATUS")
+	last=$(memory_get os_checked)
+	if [ -z "$last" ] || [ ! -f "$OS_JSON" ] || [ $((now - last)) -ge 3600 ] || [ "${lists:-0}" -gt "$last" ] || [ "${dpkg:-0}" -gt "$last" ]; then
+		line=$(apt_upgradable)
+		memory_set os_checked "$now"
+		memory_set os_counts "$line"
+	else
+		line=$(memory_get os_counts)
+	fi
+	IFS=$'\t' read -r total security names <<< "$line"
+	[[ "$total" =~ ^[0-9]+$ ]] || total=0
+	[[ "$security" =~ ^[0-9]+$ ]] || security=0
+	# Security updates: since when Atrio sees some waiting, and one alert once they wait too long
+	since=$(memory_get os_security_since)
+	if [ "$security" -gt 0 ]; then
+		[[ "$since" =~ ^[0-9]+$ ]] || { since="$now"; memory_set os_security_since "$since"; }
+		if [ $((now - since)) -ge $((SECURITY_DAYS * 86400)) ] && [ "$(memory_get os_security_sent)" != 1 ]; then
+			if [ "${SEND_OS:-1}" != 1 ] || send "$(system_text security_title)" "$(system_text security_body "$security" $(((now - since) / 86400)))" 4 "lock"; then
+				memory_set os_security_sent 1
+			fi
+		fi
+	else
+		since=""
+		memory_set os_security_since ""
+		memory_set os_security_sent 0
+	fi
+	printf '{"time":"%s","supported":true,"checked":"%s","upgradable":%s,"security":%s,"security_pkgs":"%s","security_since":"%s","lists":"%s","auto_lists":"%s","auto_upgrade":"%s","reboot":%s,"reboot_pkgs":"%s"}\n' \
+		"$(date -Iseconds)" "$(memory_get os_checked)" "$total" "$security" "$(json_text "$names")" "$since" "$lists" \
+		"$(json_text "$(apt_periodic Update-Package-Lists)")" "$(json_text "$(apt_periodic Unattended-Upgrade)")" \
+		"$([ "$reboot" = 1 ] && echo true || echo false)" "$(json_text "$pkgs")" > "$OS_JSON.tmp"
+	chmod 644 "$OS_JSON.tmp" && mv "$OS_JSON.tmp" "$OS_JSON"
+}
+
+# Whether NUT's upsmon will shut the machine down when the battery runs out: yes, no, or unknown
+# when its settings cannot be read
+ups_shutdown() {
+	[ -e "$NUT_DIR/upsmon.conf" ] || { echo no; return; }
+	[ -r "$NUT_DIR/upsmon.conf" ] || { echo unknown; return; }
+	local mode
+	mode=$(sed -n 's/^[[:space:]]*MODE[[:space:]]*=[[:space:]]*"\{0,1\}\([a-z]*\).*/\1/p' "$NUT_DIR/nut.conf" 2>/dev/null | tail -n 1)
+	[ "$mode" = none ] && { echo no; return; }
+	grep -qE '^[[:space:]]*MONITOR[[:space:]]+[^[:space:]]' "$NUT_DIR/upsmon.conf" && echo yes || echo no
+}
+
+# One UPS: online (on mains), battery, low or unknown, from the flags of ups.status
+ups_state() {
+	case " $1 " in
+		*" LB "*) echo low ;;
+		*" OB "*) echo battery ;;
+		*" OL "*) echo online ;;
+		*) echo unknown ;;
+	esac
+}
+
+# A variable of the UPS read last ("battery.charge: 100" lines)
+ups_value() {
+	printf '%s\n' "$UPS_OUT" | sed -n "s/^$1: //p" | head -n 1
+}
+
+write_ups() {
+	printf '{"time":"%s","nut":"%s","shutdown":"%s","upses":[%s]}\n' "$(date -Iseconds)" "$1" "$2" "$3" > "$UPS_JSON.tmp"
+	chmod 644 "$UPS_JSON.tmp" && mv "$UPS_JSON.tmp" "$UPS_JSON"
+}
+
+# Every run: a power cut, a low battery and the power coming back are each sent once
+check_ups() {
+	command -v "$UPSC" >/dev/null || { write_ups missing no ""; return 0; }
+	local list name status state before charge runtime load model shown entries="" title body priority
+	local shutdown mfr
+	shutdown=$(ups_shutdown)
+	if ! list=$(LC_ALL=C timeout 10 "$UPSC" -l 2>/dev/null); then
+		write_ups unreachable "$shutdown" ""
+		return 0
+	fi
+	list=$(printf '%s\n' "$list" | grep -E '^[A-Za-z0-9_.-]{1,64}$' | head -n 4)
+	[ -n "$list" ] || { write_ups none "$shutdown" ""; return 0; }
+	for name in $list; do
+		UPS_OUT=$(LC_ALL=C timeout 10 "$UPSC" "$name" 2>/dev/null)
+		status=$(ups_value 'ups\.status' | tr -cd 'A-Z ')
+		state=$(ups_state "$status")
+		charge=$(ups_value 'battery\.charge' | grep -oE '^[0-9]+')
+		runtime=$(ups_value 'battery\.runtime' | grep -oE '^[0-9]+')
+		load=$(ups_value 'ups\.load' | grep -oE '^[0-9]+')
+		model=$(ups_value 'device\.model'); [ -n "$model" ] || model=$(ups_value 'ups\.model')
+		mfr=$(ups_value 'device\.mfr'); [ -n "$mfr" ] || mfr=$(ups_value 'ups\.mfr')
+		[ -n "$entries" ] && entries+=","
+		entries+=$(printf '{"name":"%s","state":"%s","status":"%s","charge":"%s","runtime":"%s","load":"%s","model":"%s","mfr":"%s"}' \
+			"$name" "$state" "$status" "$charge" "$runtime" "$load" "$(json_text "$model")" "$(json_text "$mfr")")
+		# A reading that says nothing keeps the last state: no alert for a blip
+		[ "$state" = unknown ] && continue
+		before=$(memory_get "ups_$name")
+		[ "$state" = "$before" ] && continue
+		shown="${model:-UPS $name}"
+		title="" body="" priority=5
+		case "$state" in
+			battery) [ "$before" = low ] || { title=battery_title; body=$(system_text battery_body "$shown" "$charge"); } ;;
+			low) title=low_title; body=$(system_text low_body "$shown" "$charge") ;;
+			online) [ -n "$before" ] && { title=back_title; body=$(system_text back_body "$shown"); priority=3; } ;;
+		esac
+		if [ -z "$title" ] || [ "${SEND_UPS:-1}" != 1 ] || send "$(system_text "$title")" "$body" "$priority" "electric_plug"; then
+			memory_set "ups_$name" "$state"
+			[ -n "$title" ] && log_activity ups "$([ "$state" = online ] && echo ok || echo error)" "" "$state $shown"
+		fi
+	done
+	write_ups ok "$shutdown" "$entries"
+}
+
 # --- Status for the settings -------------------------------------------------------------------
 
 json_text() {
@@ -1204,6 +1415,9 @@ if [ "$ENABLED" != 1 ] || ! configured; then
 	# The tiles show how apps are doing, and the hardware panel the disks, also with alerts off
 	SEND_DOWN=0 check_app_health
 	SEND_HEALTH=0 check_disk_health
+	# The hardware panel shows the system updates and the UPS also with alerts off
+	SEND_OS=0 check_os_updates
+	SEND_UPS=0 check_ups
 	write_status disabled ""
 	exit 0
 fi
@@ -1219,6 +1433,8 @@ if [ "$APP_DOWN" = 1 ]; then check_app_health; else SEND_DOWN=0 check_app_health
 check_backups
 check_backup_checks
 check_auto_updates
+if [ "$OS_UPDATES" = 1 ]; then check_os_updates; else SEND_OS=0 check_os_updates; fi
+if [ "$UPS" = 1 ]; then check_ups; else SEND_UPS=0 check_ups; fi
 flush_queue
 
 if [ -n "$LAST_ERROR" ]; then
