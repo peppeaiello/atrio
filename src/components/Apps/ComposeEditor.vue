@@ -146,7 +146,9 @@ export default {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  height: calc(100vh - 15.5rem);
+  // The old height when there is room, less on short screens: the Save bar stays visible
+  flex: 1 1 calc(100vh - 15.5rem);
+  min-height: 0;
   padding: 1rem 1.5rem;
   overflow-y: auto;
   color: var(--atrio-text);

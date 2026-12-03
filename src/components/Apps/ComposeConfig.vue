@@ -834,8 +834,8 @@ export default {
 </script>
 
 <template>
-  <section style="height: calc(100vh - 12.8125rem)">
-    <b-tabs class="has-text-full-03" style="height: 100%" :model-value="firstAppName">
+  <section class="atrio-compose-form">
+    <b-tabs class="has-text-full-03" :model-value="firstAppName">
       <b-tab-item v-for="(service, key) in configData.services" :key="key" :label="key" :value="key" @click="current_service = key">
         <ValidationObserver :ref="`${key}valida`">
           <!-- Atrio: the form in sections, with a quick index; Advanced starts closed -->
@@ -1014,10 +1014,24 @@ export default {
 </template>
 
 <style lang="scss" scoped>
+// Fills what the header and the Save bar leave: it wants the old height, and
+// shrinks when the screen is shorter (phones: 100vh is taller than what shows)
+.atrio-compose-form {
+  display: flex;
+  flex: 1 1 calc(100vh - 12.8125rem);
+  flex-direction: column;
+  min-height: 0;
+}
+
 .b-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
   margin-bottom: 0;
 
   ::v-deep .tabs {
+    flex: none;
     padding: 0 1.5rem;
     border-bottom: 1px solid hsla(208, 16%, 94%, 1);
 
@@ -1039,8 +1053,9 @@ export default {
   ::v-deep .tab-content {
     padding-right: 1.5rem;
     padding-left: 1.5rem;
-    height: calc(100% - 2.75rem);
-    overflow-y: overlay;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
     overflow-x: hidden;
 
     .container-icon {
