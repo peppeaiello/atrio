@@ -169,6 +169,33 @@ export async function scanOverview() {
 	return { overview: await loadOverview(), folders: await loadFolderIndex() }
 }
 
+// --- Restore all apps: starting over on a new machine, see plugins/restoreAll.js ---------------------
+
+/**
+ * Lists the apps that have backups in a folder (`from`, the backup folder by default; also a folder that is not
+ * one of them yet): { dest, connected, has_key, folders, apps: [{ app, id, time, size, count, installed, key }] }.
+ */
+export async function scanRestoreList(from) {
+	await run({ ACTION: 'restore-list', APP: 'atrio', ...(from ? { FROM: from } : {}) })
+	return readJson(`${STATE}/restore-list.json`)
+}
+
+/** What the last list said, without asking again (null before the first time). */
+export function loadRestoreList() {
+	return readJson(`${STATE}/restore-list.json`)
+}
+
+/**
+ * Restores the apps of `fields` (restoreFields) one after the other on the server, which goes on also when this
+ * page is closed. Resolves at the end; restore-all.json has the result of each app.
+ */
+export const restoreAllApps = (fields, from) => run({ ACTION: 'restore-all', APP: 'atrio', ...fields, ...(from ? { FROM: from } : {}) })
+
+/** The restore of every app running or done last: { state, current, total, items: [{ app, state, message }] } | null */
+export function loadRestoreAll() {
+	return readJson(`${STATE}/restore-all.json`)
+}
+
 /** What the service is doing now, also when it is a scheduled backup: { state, action, app, step } | null */
 export function loadStatus() {
 	return readJson(STATUS)

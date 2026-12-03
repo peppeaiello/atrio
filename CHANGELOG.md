@@ -2,6 +2,22 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**New**
+
+- **Restore all apps**, for starting over on a new machine: pick the backup folder (the one set, or a disk from the old
+  server), see every app that has backups there with its newest backup, whether it is installed here and whether its
+  key matches this server, tick the apps and restore them in a row. The server goes on with the others when one
+  fails, keeps going with the page closed, shows which app it is on (n of N), and ends with a summary, entries in
+  Activity and one push alert. Installed apps are left as they are unless ticked. In the backup center and the
+  command palette.
+
+**Fixed**
+
+- Restoring a backup made with another backup key now says to import the Atrio settings file that holds it first,
+  instead of calling the backup changed, and a server with no key yet no longer creates one while trying.
+
 ## 0.1.35 — 2026-12-03
 
 **Fixed**

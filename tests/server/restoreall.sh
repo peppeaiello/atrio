@@ -1,0 +1,169 @@
+#!/bin/bash
+# Restore all apps, as on a new machine: the list of the apps with backups in a folder, several apps put back
+# in a row, one that fails while the others go on, a backup made with another key, an installed app left as it
+# is unless chosen, a request that comes while the weekly check runs, and one push alert at the end.
+. "$(dirname "$0")/lib.sh"
+sandbox
+touch "$FAKE_DOCKER/pull-on-up"
+list="$ATRIO_STATE/restore-list.json"
+progress="$ATRIO_STATE/restore-all.json"
+log="$ATRIO_STATE/activity.log"
+# py EXPRESSION FILE: a value of a JSON file, with `d` the parsed file
+py() { python3 -c 'import json, sys; d = json.load(open(sys.argv[2])); print(eval(sys.argv[1]))' "$1" "$2"; }
+listed() { py "next((a['$2'] for a in d['apps'] if a['app'] == '$1'), '')" "$list"; }
+item() { py "next((i['$2'] for i in d['items'] if i['app'] == '$1'), '')" "$progress"; }
+running() { docker_query "next((c['state'] for c in state['containers'] if c['project'] == '$1'), '')"; }
+# uninstall NAME: the app is gone from this server, its backups stay
+uninstall() {
+	rm -rf "${ATRIO_APPS:?}/$1" "${ATRIO_APPDATA:?}/$1"
+	docker_state "state['containers'] = [c for c in state['containers'] if c['project'] != '$1']"
+}
+backup() { request ACTION=backup APP="$1" "FOLDER=$ATRIO_APPDATA/$1/config"; }
+
+for name in alpha beta gamma delta; do
+	add_app "$name" "$name:1.0" "sha256:$name"
+done
+
+# delta is saved with the key of the old server; the others with the key this server has now
+backup delta
+delta_id="$ID"
+cp "$ATRIO_STATE/backup.key" "$SB/old.key"
+head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1 > "$ATRIO_STATE/backup.key"
+for name in alpha beta gamma web; do
+	backup "$name"
+	printf -v "id_$name" '%s' "$ID"
+done
+check "the backups are made" is "$(count_backups alpha)$(count_backups web)" 11
+for name in alpha beta gamma delta; do
+	uninstall "$name"
+done
+echo "version 2" > "$ATRIO_APPDATA/web/config/data.txt"
+
+# Push alerts on: the apps of this server are noted before the restore
+printf 'ENABLED=1\nSERVICE=ntfy\nURL=https://ntfy.example\nTOPIC=t\nDISK=0\nHEALTH=0\nTEMP=0\nAPPS=1\nAPP_UPDATES=0\nUPDATES=0\nAPP_DOWN=0\n' > "$ATRIO_STATE/alerts.conf"
+bash "$SCRIPTS/atrio-alerts" >/dev/null 2>&1
+
+# --- The list -----------------------------------------------------------------------------------
+request ACTION=restore-list APP=atrio
+check "the list ends done" is "$STATE_" done
+check "it names the folder" is "$(py "d['dest']" "$list")" "$ATRIO_BACKUP_DEST"
+check "every app with backups is listed" is "$(py "' '.join(sorted(a['app'] for a in d['apps']))" "$list")" "alpha beta delta gamma web"
+check "with its newest backup" is "$(listed alpha id)" "$id_alpha"
+check "an app that is gone is not installed" is "$(listed alpha installed)" False
+check "an app that is here is installed" is "$(listed web installed)" True
+check "a backup of this server has the right key" is "$(listed alpha key)" ok
+check "a backup made with another key says so" is "$(listed delta key)" foreign
+check "with its size" test "$(listed alpha size)" -gt 0
+check "the folder backups are not an app" lacks "$list" '"app":"@folders"'
+
+# --- Several apps in a row, one failing, one made with another key, one installed -----------------
+truncate -s -100 "$ATRIO_BACKUP_DEST/beta/$id_beta.tar.gz"
+request ACTION=restore-all APP=atrio TOKEN=all-1 "RESTORE=alpha/$id_alpha" "RESTORE=beta/$id_beta" "RESTORE=gamma/$id_gamma" \
+	"RESTORE=delta/$delta_id" "RESTORE=web/$id_web"
+check "restore-all ends done" is "$STATE_" done
+check "the status is the request's, at the end" has "$ATRIO_STATE/backup-status.json" '"action":"restore-all","app":"atrio"'
+check "with its token" has "$ATRIO_STATE/backup-status.json" '"token":"all-1"'
+check "and the counts" is "$MESSAGE" "2 1 1 1"
+check "the progress file is done" is "$(py "d['state']" "$progress")" done
+check "and says how far it went" is "$(py "(d['current'], d['total'])" "$progress")" "(5, 5)"
+check "the first app is back" test -f "$ATRIO_APPS/alpha/docker-compose.yml"
+check "with its data" is "$(cat "$ATRIO_APPDATA/alpha/config/data.txt")" "version 1"
+check "and running" is "$(running alpha)" running
+check "it is restored" is "$(item alpha state)" ok
+check "a damaged backup fails" is "$(item beta state)" error
+check "with its reason" is "$(item beta message)" "This backup is damaged and was not restored"
+check "and nothing of it is left half done" test ! -e "$ATRIO_APPS/beta"
+check "the apps after it are restored all the same" is "$(item gamma state)" ok
+check "the one after it runs" is "$(running gamma)" running
+check "a backup made with another key is reported" is "$(item delta state)" foreign
+check "saying to import the settings file first" is "$(item delta message)" "This backup was made with another backup key: import the Atrio settings file that holds it first (Settings → Settings file), then restore"
+check "and it is not restored" test ! -e "$ATRIO_APPS/delta"
+check "an installed app is left as it is" is "$(item web state)" skipped
+check "its data too" is "$(cat "$ATRIO_APPDATA/web/config/data.txt")" "version 2"
+check "and no copy of it is made" is "$(count_backups web)" 1
+check "each restore is in Activity" has "$log" "	restore	ok	alpha	$id_alpha"
+check "each failure too" has "$log" "	restore	error	beta	This backup is damaged"
+check "and the summary" has "$log" "	restore-all	ok		2 1 1 1"
+check "the backup center lists the apps put back" has "$ATRIO_STATE/backup-overview.json" '"app":"gamma"'
+
+# One push alert at the end, and no "installed" alert for each app put back
+bash "$SCRIPTS/atrio-alerts" >/dev/null 2>&1
+check "one alert says how it went" is "$(grep -c "Apps restored: 2 of 4" "$FAKE_DOCKER/sent.log")" 1
+check "naming the key" has "$FAKE_DOCKER/sent.log" "1 need the backup key"
+check "no alert for each app installed by the restore" lacks "$FAKE_DOCKER/sent.log" "alpha is installed"
+check "the install is still in Activity" has "$log" "	app-installed	ok	alpha	"
+bash "$SCRIPTS/atrio-alerts" >/dev/null 2>&1
+check "the alert is sent once" is "$(grep -c "Apps restored" "$FAKE_DOCKER/sent.log")" 1
+
+# The installed app, chosen to be replaced: a copy of it first, then its backup
+request ACTION=restore-all APP=atrio "RESTORE=web/$id_web" REPLACE=web
+check "an installed app chosen is restored" is "$(item web state)" ok
+check "with the data of its backup" is "$(cat "$ATRIO_APPDATA/web/config/data.txt")" "version 1"
+check "after a copy of how it was" is "$(count_backups web)" 2
+
+# Nothing chosen, or a request that is not valid
+request ACTION=restore-all APP=atrio
+check "nothing chosen is an error" is "$MESSAGE" "No apps were chosen"
+request ACTION=restore-all APP=atrio "RESTORE=../etc/20260101-000000"
+check "a name that is not an app is not taken" is "$MESSAGE" "No apps were chosen"
+
+# --- A new machine without the key yet: nothing is created, and the key is asked for ------------
+mv "$ATRIO_STATE/backup.key" "$SB/new.key"
+request ACTION=restore-list APP=atrio
+check "without a key every signed backup needs it" is "$(listed alpha key)" foreign
+check "the list says there is no key" is "$(py "d['has_key']" "$list")" False
+uninstall alpha
+request ACTION=restore-all APP=atrio "RESTORE=alpha/$id_alpha"
+check "a restore without the key asks for it" is "$(item alpha state)" foreign
+check "and does not create a key of its own" test ! -e "$ATRIO_STATE/backup.key"
+# The settings file brings the key of the old server: delta can be restored then
+cp "$SB/old.key" "$ATRIO_STATE/backup.key"
+request ACTION=restore-all APP=atrio "RESTORE=delta/$delta_id"
+check "with the old server's key it is restored" is "$(item delta state)" ok
+mv "$SB/new.key" "$ATRIO_STATE/backup.key"
+
+# --- A folder that is not on the list yet, such as a disk from the old server -------------------
+mkdir -p "$SB/data/disk/atrio-backups"
+cp -a "$ATRIO_BACKUP_DEST/alpha" "$SB/data/disk/atrio-backups/"
+request ACTION=restore-list APP=atrio "FROM=$SB/data/disk"
+check "a disk chosen is read in its atrio-backups folder" is "$(py "d['dest']" "$list")" "$SB/data/disk/atrio-backups"
+check "with its apps" is "$(py "[a['app'] for a in d['apps']]" "$list")" "['alpha']"
+check "only looking does not add it to the backup folders" test ! -e "$ATRIO_STATE/backup-folders"
+request ACTION=restore-all APP=atrio "FROM=$SB/data/disk/atrio-backups" "RESTORE=alpha/$id_alpha"
+check "an app is restored from it" is "$(item alpha state)" ok
+check "and it becomes one of the backup folders" has "$ATRIO_STATE/backup-folders" "$SB/data/disk/atrio-backups"
+request ACTION=restore-list APP=atrio FROM=/etc
+check "a system folder is refused" is "$MESSAGE" "This folder cannot be read: choose another one"
+
+# --- A request that comes while the weekly check runs: the check gives way ------------------------
+last="$ATRIO_STATE/backup-verify-last"
+round="$ATRIO_STATE/backup-verify-round"
+read_ones() { cat "$ATRIO_STATE/backup-checks" 2>/dev/null | grep -cE "	(ok|damaged|foreign)	"; }
+uninstall gamma
+rm -f "$ATRIO_STATE/backup-checks" "$round"
+echo $(( $(date +%s) - 700000 )) > "$last"
+printf '%s\n' ACTION=restore-all APP=atrio TOKEN=all-2 "RESTORE=gamma/$id_gamma" > "$ATRIO_STATE/backup-request"
+ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+check "the check stops for the waiting request" is "$(read_ones)" 0
+check "its round stays open" test -e "$round"
+check "the request is still there" test -f "$ATRIO_STATE/backup-request"
+bash "$SCRIPTS/atrio-backup" >/dev/null 2>&1
+read_status
+check "then the restore runs" is "$STATE_" done
+check "and puts the app back" is "$(item gamma state)" ok
+check "running" is "$(running gamma)" running
+ATRIO_VERIFY_ANYTIME=1 bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
+check "the check goes on afterwards" test "$(read_ones)" -gt 0
+
+# --- Stopped by force: the page is not left waiting ----------------------------------------------
+uninstall gamma
+shimdir="$SB/shim"
+mkdir -p "$shimdir"
+# The request is stopped while it puts the app back (as systemd stops it on a restart)
+printf '#!/bin/bash\ncase "$*" in *compose*up*) kill -TERM "$ATRIO_PARENT" ;; esac\nexec %s "$@"\n' "$TESTS/fake/docker" > "$shimdir/docker"
+chmod +x "$shimdir/docker"
+printf '%s\n' ACTION=restore-all APP=atrio "RESTORE=gamma/$id_gamma" > "$ATRIO_STATE/backup-request"
+PATH="$shimdir:$PATH" bash -c 'export ATRIO_PARENT=$$; exec bash "$0"' "$SCRIPTS/atrio-backup" >/dev/null 2>&1
+check "a restore-all stopped by force says so" is "$(py "d['state']" "$progress")" stopped
+
+finish

@@ -92,6 +92,15 @@ recently_updated_here() {
 		END { exit !found }'
 }
 
+# A restore puts back an app that was not installed: that install is the restore, which says it itself
+recently_restored_here() {
+	local since
+	since=$(date -d '-30 min' +%s)
+	tail -n 400 "$STATE/activity.log" 2>/dev/null | awk -F'\t' -v app="$1" -v since="$since" '
+		$2 == "restore" && $3 == "ok" && $4 == app { cmd = "date -d \"" $1 "\" +%s"; cmd | getline t; close(cmd); if (t >= since) found = 1 }
+		END { exit !found }'
+}
+
 # Keeps the activity log to its last 1500 events
 trim_activity() {
 	local file="$STATE/activity.log"
@@ -139,6 +148,8 @@ text() {
 			auto_update_body) echo "$1 non è stata aggiornata in automatico: $2" ;;
 			update_title) echo "Nuova versione di Atrio" ;;
 			update_body) echo "È disponibile Atrio $1. Apri le impostazioni di Atrio per aggiornare." ;;
+			restore_all_title) echo "Ripristino delle app finito" ;;
+			restore_all_body) echo "App ripristinate: $1 su $2.$([ "$3" -gt 0 ] && echo " Non riuscite: $3.")$([ "$4" -gt 0 ] && echo " Serve la chiave dei backup per $4: importa prima il file delle impostazioni di Atrio.") Il riepilogo è in Attività." ;;
 		esac
 	else
 		case "$id" in
@@ -176,6 +187,8 @@ text() {
 			auto_update_body) echo "$1 was not updated automatically: $2" ;;
 			update_title) echo "New Atrio version" ;;
 			update_body) echo "Atrio $1 is available. Open Atrio's settings to update." ;;
+			restore_all_title) echo "Apps restored" ;;
+			restore_all_body) echo "Apps restored: $1 of $2.$([ "$3" -gt 0 ] && echo " Failed: $3.")$([ "$4" -gt 0 ] && echo " $4 need the backup key: import the Atrio settings file first.") The summary is in Activity." ;;
 		esac
 	fi
 }
@@ -634,7 +647,7 @@ check_apps() {
 	for name in $now; do
 		[[ " $before " == *" $name "* ]] && continue
 		log_activity app-installed ok "$name" ""
-		[ "${SEND_APPS:-1}" = 1 ] && ! muted "$name" && send "$(text installed_title)" "$(text installed_body "$(app_title "$name")")" 3 "white_check_mark"
+		[ "${SEND_APPS:-1}" = 1 ] && ! muted "$name" && ! recently_restored_here "$name" && send "$(text installed_title)" "$(text installed_body "$(app_title "$name")")" 3 "white_check_mark"
 	done
 	for name in $before; do
 		[[ " $now " == *" $name "* ]] && continue
@@ -1110,6 +1123,31 @@ check_auto_updates() {
 	done < "$STATE/auto-update-results"
 }
 
+# The end of "Restore all apps", once (atrio-backup writes restore-all.json): one message for all the apps
+check_restore_all() {
+	local file="$STATE/restore-all.json" state started total restored failed foreign skipped
+	[ -f "$file" ] || return 0
+	state=$(sed -n 's/^{"state":"\([a-z]*\)".*/\1/p' "$file")
+	[ "$state" = done ] || return 0
+	started=$(sed -n 's/.*"started":"\([^"]*\)".*/\1/p' "$file" | tr -cd '0-9T:+-')
+	[ -n "$started" ] && [ "$(memory_get restore_all)" != "$started" ] || return 0
+	# With alerts off it is only noted, so turning them on later does not announce an old one
+	if [ "${SEND_RESTORE:-1}" != 1 ]; then
+		memory_set restore_all "$started"
+		return 0
+	fi
+	total=$(sed -n 's/.*"total":\([0-9]*\).*/\1/p' "$file")
+	restored=$(sed -n 's/.*"done":\([0-9]*\).*/\1/p' "$file")
+	failed=$(sed -n 's/.*"failed":\([0-9]*\).*/\1/p' "$file")
+	foreign=$(sed -n 's/.*"foreign":\([0-9]*\).*/\1/p' "$file")
+	skipped=$(sed -n 's/.*"skipped":\([0-9]*\).*/\1/p' "$file")
+	# Those left as they were were not asked for
+	total=$(( ${total:-0} - ${skipped:-0} ))
+	send "$(text restore_all_title)" "$(text restore_all_body "${restored:-0}" "$total" "${failed:-0}" "${foreign:-0}")" \
+		"$([ "${failed:-0}" -gt 0 ] || [ "${foreign:-0}" -gt 0 ] && echo 4 || echo 3)" "$([ "${failed:-0}" -gt 0 ] || [ "${foreign:-0}" -gt 0 ] && echo warning || echo white_check_mark)" \
+		&& memory_set restore_all "$started"
+}
+
 check_updates() {
 	# GitHub is asked every 6 hours at most
 	local last now latest installed
@@ -1204,6 +1242,7 @@ if [ "$ENABLED" != 1 ] || ! configured; then
 	# The tiles show how apps are doing, and the hardware panel the disks, also with alerts off
 	SEND_DOWN=0 check_app_health
 	SEND_HEALTH=0 check_disk_health
+	SEND_RESTORE=0 check_restore_all
 	write_status disabled ""
 	exit 0
 fi
@@ -1219,6 +1258,7 @@ if [ "$APP_DOWN" = 1 ]; then check_app_health; else SEND_DOWN=0 check_app_health
 check_backups
 check_backup_checks
 check_auto_updates
+check_restore_all
 flush_queue
 
 if [ -n "$LAST_ERROR" ]; then

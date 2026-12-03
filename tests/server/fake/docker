@@ -8,6 +8,7 @@ registry: { ref: { id, digest } }. Files in that folder change its behaviour:
   crash          containers started from an image named in it (one per line) keep restarting
   no-compose-plugin  "docker compose" is not a docker command (only fake/docker-compose may work)
   no-standalone      fake/docker-compose is not installed either
+  pull-on-up     compose up downloads an image that is missing, as on a new machine
 Every call is appended to calls.log.
 """
 import json, os, re, sys
@@ -54,6 +55,26 @@ def compose_images(path):
         if m and service:
             images[service] = m.group(1).strip('"\'')
     return images
+
+
+def compose_mounts(path):
+    """service -> the host folders of its bind mounts ("source:" lines, as CasaOS writes them)."""
+    mounts, service, top = {}, None, False
+    for line in open(path):
+        if re.match(r'^\S', line):
+            top = line.startswith('services:')
+            service = None
+            continue
+        if not top:
+            continue
+        m = re.match(r'^    ([A-Za-z0-9._-]+):\s*$', line)
+        if m:
+            service = m.group(1)
+            continue
+        m = re.match(r'^\s+source:\s*(\S+)', line)
+        if m and service:
+            mounts.setdefault(service, []).append(m.group(1).strip('"\''))
+    return mounts
 
 
 def image_by_ref(state, ref):
@@ -145,10 +166,20 @@ def compose(args, state):
         return 0
     if command[:1] == ['up']:
         start = '--no-start' not in command
+        mounts = compose_mounts(path)
         for service, ref in compose_images(path).items():
             image = image_by_ref(state, ref)
+            if not image and flag('pull-on-up'):
+                # Like docker compose up on a new machine: a missing image is downloaded first
+                image = {'id': 'sha256:pulled-' + re.sub(r'[^A-Za-z0-9]', '-', ref), 'size': 1000, 'created': '2026-11-01T00:00:00Z', 'tags': [ref], 'digests': []}
+                state['images'].append(image)
             if not image:
                 return 1
+            if not any(c['service'] == service for c in mine):
+                # An app that was not installed: its containers are created
+                c = {'id': 'c-' + project + '-' + service, 'project': project, 'service': service, 'ref': ref, 'image': image['id'], 'state': 'exited', 'mounts': mounts.get(service, [])}
+                state['containers'].append(c)
+                mine.append(c)
             for c in mine:
                 if c['service'] == service:
                     c['ref'], c['image'] = ref, image['id']

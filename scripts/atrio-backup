@@ -62,6 +62,14 @@ DEVICE="" KIND=""
 JOB="" MODE="" FOLDER_PATH="" RESTORE_TMP=""
 # Tailscale: what to do (status, install, up, login, down, logout)
 OP=""
+# Restoring every app (restore-all): "app/id" for each one, and the installed apps that may be replaced
+RESTORE_ITEMS=() REPLACE_APPS=()
+# Set while a restore runs as one step of restore-all: it reports with the token of that request
+IN_QUEUE=""
+# The exit code of fail(): 3 for a backup made with another backup key
+FAIL_CODE=1
+# Set while restore-all goes through its apps
+RA_ACTIVE=""
 # "service=image" for an update to the App Store's version, and set while going back after one
 NEW_IMAGES=()
 # Set when one of them could not be read: the update then does not happen, instead of leaving it out
@@ -146,6 +154,8 @@ log_result() {
 		folder-save) [ "$1" = ok ] && detail="$EVERY $AT $DAY" ;;
 		folder-remove) ;;
 		verify) [ "$1" = ok ] && detail="$VERIFIED $DAMAGED $UNREACHED $FOREIGN" ;;
+		# "<restored> <failed> <made with another key> <left as they were>"
+		restore-all) [ "$1" = ok ] && detail="$RA_DONE $RA_FAILED $RA_FOREIGN $RA_SKIPPED" ;;
 		update-app) [ "$1" = ok ] && detail="$ID" ;;
 		remove-images|export-settings|import-settings) ;;
 		# Looking is not logged, changing is
@@ -164,11 +174,14 @@ log_result() {
 
 # The web UI follows the operation through this file
 write_status() {
+	# One restore of restore-all is not the end of that request: the page goes on waiting for the next
+	local shown="$1"
+	[ -n "$IN_QUEUE" ] && [ "$shown" != running ] && shown=running
 	# Not while a waiting request rewrites it (show_waiting)
 	(
 		flock 8
 		printf '{"state":"%s","action":"%s","app":"%s","id":"%s","step":"%s","message":"%s","token":"%s","time":"%s"}\n' \
-			"$1" "$ACTION" "$APP" "$ID" "$2" "$(json "${3:-}")" "$TOKEN" "$(date -Iseconds)" > "$STATUS.tmp"
+			"$shown" "$ACTION" "$APP" "$ID" "$2" "$(json "${3:-}")" "$TOKEN" "$(date -Iseconds)" > "$STATUS.tmp"
 		mv "$STATUS.tmp" "$STATUS"
 	) 8>"$STATE/status.lock"
 	case "$1" in
@@ -182,7 +195,7 @@ fail() {
 	# An automatic backup leaves its reason where the scheduler can find it
 	[ -n "${ATRIO_BACKUP_RESULT:-}" ] && printf '%s\n' "$1" > "$ATRIO_BACKUP_RESULT"
 	echo "$1" >&2
-	exit 1
+	exit "$FAIL_CODE"
 }
 
 # --- Checks -----------------------------------------------------------------------------------
@@ -243,13 +256,15 @@ read_request() {
 			OP) [[ "$value" =~ ^(status|install|up|login|down|logout)$ ]] && OP="$value" ;;
 			JOB) [[ "$value" =~ ^[a-f0-9]{12}$ ]] && JOB="$value" ;;
 			MODE) [[ "$value" =~ ^(copy|replace)$ ]] && MODE="$value" ;;
+			RESTORE) [[ "$value" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*/[0-9]{8}-[0-9]{6}(-[0-9]+)?$ ]] && RESTORE_ITEMS+=("$value") ;;
+			REPLACE) [[ "$value" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] && REPLACE_APPS+=("$value") ;;
 		esac
 	done < "$REQUEST"
 	rm -f "$REQUEST"
 	case "$ACTION" in
 		scan|backup|restore|delete|destination|forget|schedule|export-settings|import-settings|images|remove-images|check-updates|update-app|ignore-updates|auto-updates|network|disk-test|tailscale) ;;
 		folders|overview|folder-save|folder-backup|folder-restore|folder-delete|folder-remove) ;;
-		verify) ;;
+		verify|restore-list|restore-all) ;;
 		*) ACTION=""; APP=""; ID=""; fail "Unknown request" ;;
 	esac
 	if ! [[ "$APP" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
@@ -554,6 +569,8 @@ on_exit() {
 	[ -n "$COMPOSE_TMP" ] && rm -f "$COMPOSE_TMP"
 	[ -n "$RESTORE_TMP" ] && rm -rf "$RESTORE_TMP"
 	rm -rf "$STAGE"
+	# restore-all stopped by force (a restart): the page must not wait for it for ever
+	[ -n "$RA_ACTIVE" ] && [ "$code" -ne 0 ] && write_restore_all stopped
 	# A new compose file prepared for an update that stopped before using it
 	[ -n "$APP" ] && [ -d "$APPS/$APP" ] && rm -f "$APPS/$APP/docker-compose.yml.atrio-next"
 	if [ "${#STOPPED[@]}" -gt 0 ]; then
@@ -1055,8 +1072,13 @@ do_restore() {
 	timeout -k 5 60 cp --no-preserve=all "$info" "$STAGE/restore-$ID.info" || fail "The backup could not be read from the backup folder"
 	info="$STAGE/restore-$ID.info"
 	if [ -n "$(info_value "$info" MAC)" ]; then
-		[ "$(info_value "$info" MAC)" = "$(info_mac "$info")" ] \
-			|| fail "This backup was changed after it was made, or made on another server, and was not restored"
+		# A new machine without the key yet: it is not created here, so the settings file can still bring it
+		[ -s "$KEY" ] || fail_foreign
+		if [ "$(info_value "$info" MAC)" != "$(info_mac "$info")" ]; then
+			ENC=$(info_value "$info" ENCRYPTED)
+			other_key "$archive" && fail_foreign
+			fail "This backup was changed after it was made, or made on another server, and was not restored"
+		fi
 	elif [ "$DEST" != "$DEFAULT_DEST" ]; then
 		# Made before backups were signed: only the default folder, which only root can write, is trusted
 		fail "This backup was made by an older Atrio: it can only be restored from the default backup folder"
@@ -1159,6 +1181,12 @@ do_restore() {
 	write_status done "" ""
 }
 
+FOREIGN_MESSAGE="This backup was made with another backup key: import the Atrio settings file that holds it first (Settings → Settings file), then restore"
+fail_foreign() {
+	FAIL_CODE=3
+	fail "$FOREIGN_MESSAGE"
+}
+
 do_delete() {
 	require_dest
 	[ -n "$ID" ] && [ -f "$DEST/$APP/$ID.tar.gz" ] || fail "Unknown backup"
@@ -1166,6 +1194,187 @@ do_delete() {
 	rmdir "$DEST/$APP" 2>/dev/null
 	write_index
 	write_status done "" ""
+}
+
+# --- Restore every app ------------------------------------------------------------------------
+
+# Starting over on a new machine: CasaOS, Atrio and its settings file (with the backup key) first, then
+# every app back from one backup folder. restore-list says which apps have backups there; restore-all
+# puts the chosen ones back one after the other, each with the same restore as by hand (a separate run
+# of this script, --restore-app, so that one that fails does not stop the others). It runs on the server
+# to the end: closing the browser does not stop it, and the page follows it in RESTORE_ALL.
+RESTORE_LIST="$STATE/restore-list.json"
+RESTORE_ALL="$STATE/restore-all.json"
+# How many apps one request may restore
+RESTORE_MAX=200
+RA_APPS=() RA_IDS=() RA_STATES=() RA_MESSAGES=()
+RA_DONE=0 RA_FAILED=0 RA_FOREIGN=0 RA_SKIPPED=0 RA_CURRENT=0 RA_STARTED=""
+
+# Whether this server can restore a backup, from its .info file ($1) and archive ($2), without
+# changing anything (the key is not created): ok, foreign (another backup key, or none here yet: the
+# settings file brings it), changed (signed, but changed since), old (made before backups were signed,
+# outside the default folder) or unreadable
+key_state() {
+	local info="$1" archive="$2" mac
+	mac=$(info_value "$info" MAC)
+	if [ -z "$mac" ]; then
+		[ "$DEST" = "$DEFAULT_DEST" ] && echo ok || echo old
+		return 0
+	fi
+	if ! [ -s "$KEY" ]; then
+		echo foreign
+		return 0
+	fi
+	if [ "$mac" = "$(info_mac "$info")" ]; then
+		echo ok
+		return 0
+	fi
+	ENC=$(info_value "$info" ENCRYPTED)
+	other_key "$archive"
+	case $? in
+		0) echo foreign ;;
+		2) echo unreadable ;;
+		*) echo changed ;;
+	esac
+}
+
+# A folder that is not on the list of backup folders, chosen to restore from: also its atrio-backups
+# subfolder, where Atrio puts the backups in a folder chosen by hand
+pick_restore_folder() {
+	local chosen="${FROM%/}"
+	[ -n "$chosen" ] || return 1
+	use_folder "$chosen" && return 0
+	allowed_dest "$chosen" && timeout 20 test -d "$chosen" || return 1
+	if [ "$(basename "$chosen")" != "$SUBFOLDER" ] && timeout 20 test -d "$chosen/$SUBFOLDER"; then
+		chosen="$chosen/$SUBFOLDER"
+		use_folder "$chosen" && return 0
+	fi
+	DEST="$chosen"
+	DEST_MOUNT=$(mount_of "$chosen")
+}
+
+# The apps with backups in DEST, with the newest backup of each, for the page
+write_restore_list() {
+	local dirs dir app found info newest count first=1 connected=false work state has_key=false path
+	[ -s "$KEY" ] && has_key=true
+	work=$(mktemp -d) || fail "Could not create a temporary folder"
+	if dest_present && dirs=$(find_in "$DEST" -xtype d); then
+		connected=true
+	fi
+	{
+		printf '{"time":"%s","dest":"%s","default_dest":"%s","conf_dest":"%s","connected":%s,"has_key":%s,"folders":[' \
+			"$(date -Iseconds)" "$(json "$DEST")" "$(json "$DEFAULT_DEST")" "$(json "$CONF_DEST")" "$connected" "$has_key"
+		while IFS=$'\t' read -r path _; do
+			[ "$first" = 1 ] || printf ','
+			first=0
+			printf '"%s"' "$(json "$path")"
+		done < <(known_folders)
+		printf '],"apps":['
+		first=1
+		while IFS= read -r dir; do
+			[ "$connected" = true ] && [ -n "$dir" ] || continue
+			app=$(basename "$dir")
+			# Not the folder backups, nor a staging folder
+			[[ "$app" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || continue
+			APP="$app"
+			found=$(backups_newest_first) || continue
+			count=0
+			newest=""
+			while IFS= read -r info; do
+				[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
+				count=$((count + 1))
+				[ -n "$newest" ] || newest="$info"
+			done <<< "$found"
+			[ -n "$newest" ] || continue
+			# Read once, on a copy: others can write in a backup folder on a share or a cloud
+			timeout -k 5 60 cat "$newest" > "$work/info" 2>/dev/null || continue
+			state=$(key_state "$work/info" "${newest%.info}.tar.gz")
+			[ "$first" = 1 ] || printf ','
+			first=0
+			printf '{"app":"%s","id":"%s","time":"%s","size":%s,"bytes":%s,"count":%s,"installed":%s,"key":"%s"}' \
+				"$(json "$app")" "$(basename "$newest" .info)" "$(json "$(info_value "$work/info" TIME)")" \
+				"$(size_of "${newest%.info}.tar.gz" || echo 0)" "$(info_value "$work/info" BYTES | tr -cd '0-9' | grep . || echo 0)" \
+				"$count" "$([ -f "$APPS/$app/docker-compose.yml" ] && echo true || echo false)" "$state"
+		done <<< "${dirs:-}"
+		printf ']}\n'
+	} > "$RESTORE_LIST.tmp"
+	rm -rf "${work:?}"
+	APP=atrio
+	chmod 644 "$RESTORE_LIST.tmp"
+	mv "$RESTORE_LIST.tmp" "$RESTORE_LIST"
+}
+
+# What the page follows: $1 the state (running, done, stopped)
+write_restore_all() {
+	local i first=1
+	{
+		printf '{"state":"%s","token":"%s","dest":"%s","started":"%s","time":"%s","current":%s,"total":%s,' \
+			"$1" "$TOKEN" "$(json "$DEST")" "$RA_STARTED" "$(date -Iseconds)" "$RA_CURRENT" "${#RA_APPS[@]}"
+		printf '"done":%s,"failed":%s,"foreign":%s,"skipped":%s,"items":[' "$RA_DONE" "$RA_FAILED" "$RA_FOREIGN" "$RA_SKIPPED"
+		for i in "${!RA_APPS[@]}"; do
+			[ "$first" = 1 ] || printf ','
+			first=0
+			printf '{"app":"%s","id":"%s","state":"%s","message":"%s"}' \
+				"$(json "${RA_APPS[$i]}")" "${RA_IDS[$i]}" "${RA_STATES[$i]}" "$(json "${RA_MESSAGES[$i]}")"
+		done
+		printf ']}\n'
+	} > "$RESTORE_ALL.tmp"
+	chmod 644 "$RESTORE_ALL.tmp"
+	mv "$RESTORE_ALL.tmp" "$RESTORE_ALL"
+}
+
+do_restore_all() {
+	local item app id i code result seen=" "
+	[ "${#RESTORE_ITEMS[@]}" -gt 0 ] || fail "No apps were chosen"
+	[ "${#RESTORE_ITEMS[@]}" -le "$RESTORE_MAX" ] || fail "Too many apps at once"
+	require_dest
+	for item in "${RESTORE_ITEMS[@]}"; do
+		app="${item%%/*}"
+		id="${item#*/}"
+		# One backup per app
+		[[ "$seen" == *" $app "* ]] && continue
+		seen="$seen$app "
+		RA_APPS+=("$app")
+		RA_IDS+=("$id")
+		RA_STATES+=(waiting)
+		RA_MESSAGES+=("")
+	done
+	RA_STARTED=$(date -Iseconds)
+	RA_ACTIVE=1
+	write_restore_all running
+	for i in "${!RA_APPS[@]}"; do
+		app="${RA_APPS[$i]}"
+		id="${RA_IDS[$i]}"
+		RA_CURRENT=$((i + 1))
+		# An app that is installed here keeps its data unless the request names it again to replace it
+		if [ -f "$APPS/$app/docker-compose.yml" ] && ! printf '%s\n' ${REPLACE_APPS[@]+"${REPLACE_APPS[@]}"} | grep -Fxq -- "$app"; then
+			RA_STATES[$i]=skipped
+			RA_MESSAGES[$i]="Already installed here: left as it is"
+			RA_SKIPPED=$((RA_SKIPPED + 1))
+			continue
+		fi
+		RA_STATES[$i]=running
+		write_restore_all running
+		result=$(mktemp) || fail "Could not create a temporary file"
+		ATRIO_BACKUP_LOCKED=1 ATRIO_BACKUP_RESULT="$result" ATRIO_QUEUE_TOKEN="$TOKEN" "$0" --restore-app "$app" "$id" "$DEST" >/dev/null 2>&1
+		code=$?
+		RA_MESSAGES[$i]=$(head -n 1 "$result" 2>/dev/null | head -c 300)
+		rm -f "$result"
+		case "$code" in
+			0) RA_STATES[$i]=ok; RA_MESSAGES[$i]=""; RA_DONE=$((RA_DONE + 1)) ;;
+			3) RA_STATES[$i]=foreign; RA_FOREIGN=$((RA_FOREIGN + 1)) ;;
+			*)
+				RA_STATES[$i]=error
+				[ -n "${RA_MESSAGES[$i]}" ] || RA_MESSAGES[$i]="The restore stopped unexpectedly"
+				RA_FAILED=$((RA_FAILED + 1)) ;;
+		esac
+		write_restore_all running
+	done
+	RA_ACTIVE=""
+	write_restore_all done
+	# The list of the backup center changes: the apps are installed now
+	write_overview
+	write_status done "" "$RA_DONE $RA_FAILED $RA_FOREIGN $RA_SKIPPED"
 }
 
 # --- Destination ------------------------------------------------------------------------------
@@ -3033,6 +3242,23 @@ case "${1:-}" in
 		do_folder_backup
 		exit 0
 		;;
+	# One app of restore-all ($2 the app, $3 the backup, $4 its folder), run by do_restore_all with its lock
+	--restore-app)
+		APP="${2:-}" ID="${3:-}" FROM="${4:-}"
+		[ -n "${ATRIO_BACKUP_LOCKED:-}" ] || exit 1
+		[[ "$APP" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] && [[ "$ID" =~ ^[0-9]{8}-[0-9]{6}(-[0-9]+)?$ ]] || exit 1
+		ACTION=restore
+		IN_QUEUE=1
+		TOKEN=$(printf '%s' "${ATRIO_QUEUE_TOKEN:-}" | head -c 64 | tr -cd 'A-Za-z0-9-')
+		read_conf
+		# The folder was checked by restore-all; one that is not on the list was added to it there
+		use_folder "$FROM" || fail "Unknown backup"
+		command -v docker >/dev/null || fail "Docker is not available"
+		write_status running preparing
+		need_compose
+		do_restore
+		exit 0
+		;;
 	--auto-update-app)
 		APP="${2:-}"
 		[[ "$APP" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || exit 1
@@ -3062,6 +3288,12 @@ case "$ACTION" in
 			use_folder "$FROM" || fail "Unknown backup"
 		fi
 		;;
+	# Also a folder that is not on the list yet, such as a disk from the old server
+	restore-list|restore-all)
+		if [ -n "$FROM" ]; then
+			pick_restore_folder || fail "This folder cannot be read: choose another one"
+		fi
+		;;
 esac
 # Nor do folder backups
 case "$ACTION" in
@@ -3084,6 +3316,12 @@ case "$ACTION" in
 	folder-delete) do_folder_delete; exit 0 ;;
 	folder-remove) do_folder_remove; exit 0 ;;
 	verify) write_status running verifying; do_verify; exit 0 ;;
+	restore-list)
+		write_status running scanning
+		write_restore_list
+		write_status done "" ""
+		exit 0
+		;;
 esac
 command -v docker >/dev/null || fail "Docker is not available"
 case "$ACTION" in
@@ -3098,6 +3336,12 @@ case "$ACTION" in
 		;;
 	backup) write_status running preparing; do_backup ;;
 	restore) do_restore ;;
+	restore-all)
+		write_status running preparing
+		# Restoring from it makes it one of the backup folders: its backups show in the apps' Backup tabs
+		[ "$DEST" = "$CONF_DEST" ] || use_folder "$DEST" || remember_folder "$DEST" "$DEST_MOUNT"
+		do_restore_all
+		;;
 	delete) do_delete ;;
 	destination) do_destination ;;
 	forget) do_forget ;;
