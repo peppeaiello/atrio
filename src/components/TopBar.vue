@@ -19,6 +19,45 @@ import messages from '@/assets/lang'
 
 import events from '@/events/events'
 
+// The settings, by category: the window shows one at a time (a sidebar on wide screens, a list then a page on phones)
+const SETTINGS_CATEGORIES = [
+  { id: 'appearance', icon: 'palette-outline', title: 'Appearance' },
+  { id: 'dashboard', icon: 'view-dashboard-outline', title: 'Dashboard' },
+  { id: 'search', icon: 'magnify', title: 'Web search' },
+  { id: 'network', icon: 'lan', title: 'Network' },
+  { id: 'storage', icon: 'harddisk', title: 'Storage' },
+  { id: 'updates', icon: 'update', title: 'Updates' },
+  { id: 'alerts', icon: 'bell-ring-outline', title: 'Push notifications' },
+  { id: 'file', icon: 'file-cog-outline', title: 'Settings file' },
+  { id: 'system', icon: 'server', title: 'System' },
+]
+
+// The last category seen, kept for the browser tab's session: the window reopens where it was left
+const LAST_CATEGORY_KEY = 'atrio:settings-category'
+const isCategory = (id) => typeof id === 'string' && SETTINGS_CATEGORIES.some((item) => item.id === id)
+
+function lastCategory() {
+  try {
+    const id = sessionStorage.getItem(LAST_CATEGORY_KEY)
+    return isCategory(id) ? id : ''
+  }
+  catch (e) {
+    return ''
+  }
+}
+
+function rememberCategory(id) {
+  try {
+    sessionStorage.setItem(LAST_CATEGORY_KEY, id)
+  }
+  catch (e) {
+    // Private windows or blocked storage: the window simply opens on the first category
+  }
+}
+
+// Phones show one page at a time: the list of categories, then one category
+const isPhoneLayout = () => Boolean(window.matchMedia?.('(max-width: 768px)').matches)
+
 const systemConfigName = 'system'
 
 export default {
@@ -46,6 +85,9 @@ export default {
       consolePrefs,
       // Atrio settings and account panels
       settingsOpen: false,
+      // The category shown; none on phones, where the list of categories is the first page
+      settingsCategory: '',
+      settingsCategories: SETTINGS_CATEGORIES,
       accountOpen: false,
       // User
       userInfo: this.$store.state.user,
@@ -99,6 +141,14 @@ export default {
     },
     hasUpdate() {
       return this.updateInfo.need_update || atrioUpdateAvailable()
+    },
+    // The open category, for the title on phones
+    settingsCurrent() {
+      return SETTINGS_CATEGORIES.find((item) => item.id === this.settingsCategory) || null
+    },
+    // Categories that need a look, from what the bar already knows: a dot in the list, and the reason for screen readers
+    settingsAttention() {
+      return { updates: this.hasUpdate ? 'A new version is available!' : '' }
     },
     sidebarIcon() {
       return this.$store.state.sidebarOpen ? 'close-outline' : 'menu-outline'
@@ -163,6 +213,14 @@ export default {
     initBarData(val) {
       this.barData = val
     },
+    // Each category starts at its top, and the window reopens on the last one seen
+    settingsCategory(id) {
+      if (!id) return
+      rememberCategory(id)
+      this.$nextTick(() => {
+        if (this.$refs.settingsContent) this.$refs.settingsContent.scrollTop = 0
+      })
+    },
   },
   created() {
     this.barData = this.initBarData
@@ -212,7 +270,12 @@ export default {
      * @return {*}
      */
     // Atrio: settings live in a side panel, opened from the icon or the command palette
-    openSettings() {
+    openSettings(category) {
+      // A category asked for (from the command palette, or another panel) opens there; else phones start
+      // from the list, and wide screens from the last category seen
+      const asked = isCategory(category)
+      if (asked) this.chooseSettingsCategory(category)
+      else if (!this.settingsOpen) this.settingsCategory = isPhoneLayout() ? '' : (lastCategory() || 'appearance')
       if (this.settingsOpen) return
       this.$messageBus('dashboardsetting')
       this.settingsReturnFocus = document.activeElement
@@ -220,7 +283,34 @@ export default {
       this.settingsOpen = true
       this.$store.commit('SET_SIDEBAR_CLOSE')
       this.checkVersion()
-      this.$nextTick(() => this.$refs.settingsSheet?.focus())
+      this.$nextTick(() => {
+        if (asked && isPhoneLayout()) this.focusSettingsContent()
+        else this.$refs.settingsSheet?.focus()
+      })
+    },
+    // A category picked in the list: on phones the list goes away, so focus follows to the category
+    chooseSettingsCategory(id) {
+      this.settingsCategory = id
+      if (this.settingsOpen && isPhoneLayout()) this.$nextTick(() => this.focusSettingsContent())
+    },
+    // Phones: back to the list, with focus on the category just left
+    backToSettingsList() {
+      const left = this.settingsCategory
+      this.settingsCategory = ''
+      this.$nextTick(() => this.$refs.settingsSheet?.querySelector(`[data-category="${left}"]`)?.focus())
+    },
+    // The heading of the category shown, so a screen reader says where we are; the back button if it has none
+    focusSettingsContent() {
+      const content = this.$refs.settingsContent
+      if (!content) return
+      const back = content.querySelector('.atrio-settings-back')
+      const section = [...content.children].find((el) => el !== back && el.offsetParent !== null)
+      const heading = section?.querySelector('h3')
+      if (heading) {
+        heading.setAttribute('tabindex', '-1')
+        heading.focus()
+      }
+      else back?.focus()
     },
     closeSettings(giveFocusBack = true) {
       if (!this.settingsOpen) return
@@ -234,7 +324,11 @@ export default {
       // A modal opened from the panel (port, wallpaper, update) handles its own keys
       if (document.querySelector('.modal.is-active')) return
       if (this.settingsOpen) {
-        if (event.key === 'Escape') this.closeSettings()
+        // On phones Escape steps back from a category to the list first, like the back button
+        if (event.key === 'Escape') {
+          if (this.settingsCategory && isPhoneLayout()) this.backToSettingsList()
+          else this.closeSettings()
+        }
         else trapTab(event, this.$refs.settingsSheet)
       }
       else if (this.accountOpen) {
@@ -616,22 +710,48 @@ export default {
       </div>
 
       <Teleport to="body">
-        <transition name="atrio-sheet">
-          <div v-if="settingsOpen" class="atrio-sheet-backdrop" @click.self="closeSettings">
-            <aside ref="settingsSheet" :aria-label="$t('Settings')" aria-modal="true" class="atrio-sheet atrio-settings" role="dialog" tabindex="-1">
+        <transition name="atrio-window">
+          <div v-if="settingsOpen" class="atrio-sheet-backdrop atrio-window-backdrop" @click.self="closeSettings">
+            <aside ref="settingsSheet" :aria-label="$t('Settings')" :class="{ 'is-browsing': !settingsCategory }" aria-modal="true" class="atrio-sheet atrio-settings atrio-settings-window" role="dialog" tabindex="-1">
               <header class="atrio-sheet-head">
                 <span class="atrio-settings-icon">
                   <b-icon icon="control-outline" pack="casa" />
                 </span>
                 <div class="atrio-sheet-title">
-                  <h2>{{ $t('Settings') }}</h2>
+                  <!-- Phones name the open category here (the back button below leads to the list); wide screens keep Settings -->
+                  <h2>
+                    <span class="atrio-settings-title">{{ $t('Settings') }}</span>
+                    <span v-if="settingsCurrent" class="atrio-settings-title-category">{{ $t(settingsCurrent.title) }}</span>
+                  </h2>
                 </div>
                 <button :aria-label="$t('Close')" class="atrio-icon-button" type="button" @click="closeSettings">
                   <b-icon icon="close-outline" pack="casa" />
                 </button>
               </header>
 
-              <section class="atrio-settings-section">
+              <div class="atrio-settings-layout">
+              <!-- The categories: a sidebar on wide screens, the first page on phones -->
+              <nav :aria-label="$t('Settings')" class="atrio-settings-nav">
+                <button
+                  v-for="category in settingsCategories" :key="category.id" :aria-current="settingsCategory === category.id ? 'page' : undefined"
+                  :class="{ 'is-active': settingsCategory === category.id }" :data-category="category.id" class="atrio-settings-nav-item" type="button"
+                  @click="chooseSettingsCategory(category.id)"
+                >
+                  <b-icon :icon="category.icon" pack="mdi" size="is-20" />
+                  <span>{{ $t(category.title) }}</span>
+                  <span v-if="settingsAttention[category.id]" class="atrio-settings-nav-dot">
+                    <span class="is-sr-only">{{ $t(settingsAttention[category.id]) }}</span>
+                  </span>
+                  <b-icon class="atrio-settings-nav-chevron" icon="chevron-right" pack="mdi" size="is-20" />
+                </button>
+              </nav>
+              <div ref="settingsContent" class="atrio-settings-content">
+              <button class="atrio-settings-back" type="button" @click="backToSettingsList">
+                <b-icon icon="chevron-left" pack="mdi" size="is-20" />
+                {{ $t('Settings') }}
+              </button>
+
+              <section v-show="settingsCategory === 'appearance'" class="atrio-settings-section">
                 <h3>{{ $t('Appearance') }}</h3>
                 <div class="atrio-setting-row">
                   <b-icon icon="language-outline" pack="casa" size="is-20" />
@@ -651,7 +771,7 @@ export default {
                 </div>
               </section>
 
-              <section class="atrio-settings-section">
+              <section v-show="settingsCategory === 'search'" class="atrio-settings-section">
                 <h3>{{ $t('Web search') }}</h3>
                 <div class="atrio-setting-row">
                   <b-icon icon="show-search-outline" pack="casa" size="is-20" />
@@ -669,7 +789,7 @@ export default {
                 </div>
               </section>
 
-              <section class="atrio-settings-section">
+              <section v-show="settingsCategory === 'dashboard'" class="atrio-settings-section">
                 <h3>{{ $t('Dashboard') }}</h3>
                 <div class="atrio-setting-row">
                   <b-icon icon="format-size" pack="mdi" size="is-20" />
@@ -740,7 +860,7 @@ export default {
                 </div>
               </section>
 
-              <section class="atrio-settings-section">
+              <section v-show="settingsCategory === 'network'" class="atrio-settings-section">
                 <h3>{{ $t('Network') }}</h3>
                 <div class="atrio-setting-row">
                   <b-icon icon="port-outline" pack="casa" size="is-20" />
@@ -762,7 +882,7 @@ export default {
                 </div>
               </section>
 
-              <section class="atrio-settings-section">
+              <section v-show="settingsCategory === 'storage'" class="atrio-settings-section">
                 <h3>{{ $t('Storage') }}</h3>
                 <div class="atrio-setting-row">
                   <b-icon icon="usb-outline" pack="casa" size="is-20" />
@@ -787,7 +907,7 @@ export default {
                 </div>
               </section>
 
-              <section class="atrio-settings-section">
+              <section v-show="settingsCategory === 'updates'" class="atrio-settings-section">
                 <h3>{{ $t('Updates') }}</h3>
                 <div class="atrio-setting-row is-update">
                   <b-icon icon="update-outline" pack="casa" size="is-20" />
@@ -809,11 +929,11 @@ export default {
                 <AtrioUpdate />
               </section>
 
-              <PushAlerts />
+              <PushAlerts v-show="settingsCategory === 'alerts'" />
 
-              <SettingsBackup />
+              <SettingsBackup v-show="settingsCategory === 'file'" />
 
-              <section class="atrio-settings-section">
+              <section v-show="settingsCategory === 'system'" class="atrio-settings-section">
                 <h3>{{ $t('System') }}</h3>
                 <div class="atrio-setting-row">
                   <b-icon icon="chip" pack="mdi" size="is-20" />
@@ -873,6 +993,8 @@ export default {
                   </button>
                 </div>
               </section>
+              </div>
+              </div>
             </aside>
           </div>
         </transition>
@@ -1384,6 +1506,180 @@ export default {
 .atrio-settings {
 	width: min(32rem, calc(100% - 2rem));
 	gap: 1rem;
+}
+
+// Prototype: the settings as a window in the middle, opened like the App Store, with the categories on the left
+.atrio-window-backdrop {
+	display: grid;
+	place-items: center;
+	padding: 1.25rem;
+}
+
+.atrio-settings.atrio-settings-window {
+	position: relative;
+	inset: auto;
+	width: min(60rem, 100%);
+	height: min(44rem, calc(100vh - 2.5rem));
+	overflow: hidden;
+}
+
+.atrio-settings-layout {
+	display: grid;
+	flex: 1;
+	grid-template-columns: 15rem minmax(0, 1fr);
+	gap: 1.25rem;
+	min-height: 0;
+}
+
+.atrio-settings-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 0.125rem;
+	overflow-y: auto;
+}
+
+.atrio-settings-nav-item {
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+	width: 100%;
+	padding: 0.625rem 0.75rem;
+	color: var(--atrio-text-soft);
+	font-size: 0.9375rem;
+	text-align: left;
+	cursor: pointer;
+	border: 0;
+	border-radius: 0.75rem;
+	background: transparent;
+
+	> span:not(.icon) {
+		flex: 1;
+	}
+
+	&:hover,
+	&:focus-visible {
+		background: rgba(255, 255, 255, 0.06);
+		color: var(--atrio-text);
+	}
+
+	&.is-active {
+		background: rgba(255, 255, 255, 0.1);
+		color: var(--atrio-text);
+		font-weight: 600;
+	}
+}
+
+// A category that needs a look (an update waiting): a small dot after its name, which keeps its size
+.atrio-settings-nav-item > span.atrio-settings-nav-dot {
+	position: relative;
+	flex: none;
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background: #f87171;
+}
+
+// The category's name in the title is for phones only
+.atrio-settings-title-category,
+.atrio-settings-nav-chevron,
+.atrio-settings-back {
+	display: none !important;
+}
+
+// Focus moves to a category's heading on phones so screen readers announce it: no ring on a heading
+.atrio-settings-content .atrio-settings-section > h3:focus {
+	outline: none;
+}
+
+.atrio-settings-content {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	min-height: 0;
+	overflow-y: auto;
+	padding-right: 0.25rem;
+	scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+	scrollbar-width: thin;
+}
+
+.atrio-window-enter-active,
+.atrio-window-leave-active {
+	transition: opacity 0.2s ease;
+
+	.atrio-settings-window {
+		transition: transform 0.2s ease;
+	}
+}
+
+.atrio-window-enter-from,
+.atrio-window-leave-to {
+	opacity: 0;
+
+	.atrio-settings-window {
+		transform: scale(0.94);
+	}
+}
+
+// Without motion the window only fades
+@media (prefers-reduced-motion: reduce) {
+	.atrio-window-enter-from .atrio-settings-window,
+	.atrio-window-leave-to .atrio-settings-window {
+		transform: none;
+	}
+}
+
+// Phones: the list of categories first, then one category with a way back
+@media (max-width: 768px) {
+	.atrio-window-backdrop {
+		padding: 0;
+	}
+
+	.atrio-settings.atrio-settings-window {
+		width: 100%;
+		height: 100%;
+		max-height: none;
+		border-radius: 0;
+	}
+
+	.atrio-settings-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.atrio-settings-nav-chevron {
+		display: inline-flex !important;
+		opacity: 0.5;
+	}
+
+	.atrio-settings-nav-item.is-active {
+		background: transparent;
+		font-weight: 400;
+	}
+
+	.atrio-settings-window.is-browsing .atrio-settings-content,
+	.atrio-settings-window:not(.is-browsing) .atrio-settings-nav {
+		display: none;
+	}
+
+	// The open category's name replaces Settings in the title
+	.atrio-settings-title-category {
+		display: inline !important;
+	}
+
+	.atrio-settings-title:not(:last-child) {
+		display: none;
+	}
+
+	.atrio-settings-back {
+		display: inline-flex !important;
+		gap: 0.25rem;
+		align-items: center;
+		align-self: flex-start;
+		padding: 0.25rem 0.5rem 0.25rem 0;
+		color: var(--atrio-text-soft);
+		cursor: pointer;
+		border: 0;
+		background: transparent;
+	}
 }
 
 .atrio-settings-icon {

@@ -204,6 +204,7 @@ import { ice_i18n } from '@/mixins/base/common-i18n'
 import YAML from 'yamljs'
 import { findDowngrade } from '@/plugins/appVersions'
 import { escapeHtml, loadAutoUpdates, loadDigestUpdates, loadHealth, loadIgnoredUpdates, updateApp } from '@/plugins/appBackup'
+import { mergeAppOrder } from '@/plugins/appOrder'
 
 const SYNCTHING_STORE_ID = 74
 
@@ -226,6 +227,32 @@ const builtInApplications = [
 			en_us: 'Files'
 		},
 		icon: asset(`@/assets/img/app/files.svg`),
+		status: 'running',
+		app_type: 'system'
+	},
+	// Atrio: the server's hardware, updates, backups and activity in one place (components/home/ServerHub.vue)
+	{
+		id: '3',
+		name: 'atrio:server',
+		title: {
+			en_us: 'Server',
+			it_it: 'Server',
+			zh_cn: '服务器'
+		},
+		icon: asset(`@/assets/img/app/server.svg`),
+		status: 'running',
+		app_type: 'system'
+	},
+	// Atrio: the settings, as an app as well as from the top bar
+	{
+		id: '4',
+		name: 'atrio:settings',
+		title: {
+			en_us: 'Settings',
+			it_it: 'Impostazioni',
+			zh_cn: '设置'
+		},
+		icon: asset(`@/assets/img/app/settings.svg`),
 		status: 'running',
 		app_type: 'system'
 	}
@@ -638,11 +665,9 @@ export default {
 					.getCustomStorage(orderConfig)
 					.then(res => res.data.data.data || [])
 
-				// filter anything not in casaAppList.
-				const propList = casaAppList.map(obj => obj.name)
-				const existingList = lateSortList.filter(item => propList.includes(item))
-				const futureList = propList.filter(item => !lateSortList.includes(item))
-				const newSortList = existingList.concat(futureList)
+				// filter anything not in casaAppList. Atrio: a new built-in app (Server, Settings) goes right after the
+				// other built-in ones (App Store, Files), not after every installed app (plugins/appOrder.js)
+				const newSortList = mergeAppOrder(lateSortList, casaAppList.map(obj => obj.name), name => builtInApplications.some(app => app.name === name))
 
 				// then sort.
 				const sortedAppList = casaAppList.sort((obj1, obj2) => {

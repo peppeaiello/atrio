@@ -10,6 +10,8 @@ import business_LinkApp from '@/mixins/app/Business_LinkApp'
 import tipEditorModal from '@/components/Apps/TipEditorModal.vue'
 import commonI18n, { ice_i18n } from '@/mixins/base/common-i18n'
 import { backupRun, escapeHtml, setAutoUpdates, setIgnoreUpdates, updateApp } from '@/plugins/appBackup'
+import { SERVER_APP, SETTINGS_APP } from '@/plugins/serverHub'
+import { loadHub } from '@/plugins/serverHubLoad'
 
 // The update ring, the same size as the install one
 const PULL_RADIUS = 30
@@ -78,6 +80,8 @@ export default {
   emits: ['configApp', 'importApp', 'updateState'],
   data() {
     return {
+      // The Server tile only: what its panel would say (plugins/serverHub.js)
+      serverHub: null,
       dropState: false,
       // Atrio: a stopped app asks what to do instead of starting on a click
       confirmStart: false,
@@ -148,6 +152,7 @@ export default {
       if (this.backingUp) return backupRun.action === 'restore' ? this.$t('Restoring') : this.$t('Backing up')
       if (this.isCheckThenUpdate && this.pullProgress === null) return this.$t('Checking for updates…')
       if (this.isPulling) return this.pullProgress < 100 ? `${this.$t('Downloading')} ${this.pullProgress}%` : this.$t('Updating')
+      if (this.serverHub?.attention) return this.serverHub.attention === 1 ? this.$t('1 thing to look at') : this.$t('{count} things to look at', { count: this.serverHub.attention })
       if (this.item.app_type === 'system' || !this.item.status) return ''
       if (this.unwell) return this.$t(UNWELL[this.health])
       if (this.isStopped) return this.$t('Stopped')
@@ -156,6 +161,8 @@ export default {
     },
     statusClass() {
       if (this.backingUp || this.isPulling) return 'is-busy is-pill'
+      // The Server tile says when something there asks for a look
+      if (this.serverHub?.attention) return this.serverHub.level === 'is-hot' ? 'is-down is-pill' : 'is-stopped is-pill'
       if (this.item.app_type === 'system' || !this.item.status) return 'is-invisible'
       if (this.unwell) return 'is-down is-pill'
       if (this.isStopped) return 'is-stopped is-pill'
@@ -250,10 +257,24 @@ export default {
     },
   },
 
+  mounted() {
+    if (this.item.name !== SERVER_APP || this.item.app_type !== 'system') return
+    this.refreshServerHub()
+    this.serverHubTimer = setInterval(this.refreshServerHub, 5 * 60 * 1000)
+    // The window just closed: it hands over what it read, so the count does not wait for the timer
+    this.$EventBus.$on('atrio:server-hub-closed', this.refreshServerHub)
+    this.listensServerHub = true
+  },
+
   beforeUnmount() {
     document.removeEventListener('pointerdown', this.onOutsideConfirm, true)
+    clearInterval(this.serverHubTimer)
+    if (this.listensServerHub) this.$EventBus.$off('atrio:server-hub-closed', this.refreshServerHub)
   },
   methods: {
+    async refreshServerHub(hub) {
+      this.serverHub = hub?.cards ? hub : await loadHub().catch(() => null)
+    },
     // Every card hears the errors of every app: only the one it is about shows it (once, if the event
     // does not say which app), and stops its spinner. CasaOS's message is plain text, not HTML.
     showAppError(res) {
@@ -387,6 +408,12 @@ export default {
           break
         case 'Files':
           this.homeShowFiles()
+          break
+        case SERVER_APP:
+          this.$EventBus.$emit('atrio:open-server')
+          break
+        case SETTINGS_APP:
+          this.$EventBus.$emit('atrio:open-settings')
           break
         default:
           break

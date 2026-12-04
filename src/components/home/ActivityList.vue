@@ -10,7 +10,7 @@ const PAGE = 100
 const REASONS = { 'manual': 'by hand', 'before-update': 'before an update', 'before-restore': 'before a restore', 'scheduled': 'automatic' }
 
 // icon, and what happened (ok, error) as a sentence with {app} and {detail}
-const ACTIONS = {
+export const ACTIONS = {
 	'app-installed': ['download-outline', '{app} was installed'],
 	'app-removed': ['trash-can-outline', '{app} was removed'],
 	'app-updated': ['arrow-up-circle-outline', '{app} was updated'],

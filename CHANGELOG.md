@@ -2,6 +2,18 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**New**
+
+- **Server**, a new app on the dashboard next to Files: an overview of the hardware, the system updates, the
+  backup center, the folder backups and the activity, each with a green, yellow or red dot, and one page each with
+  the details and a way to the full panel. Its tile says how many things ask for a look.
+- **Settings** is an app too, next to Server, and the settings open as a window with categories (Appearance,
+  Dashboard, Web search, Network, Storage, Updates, Push notifications, Settings file, System) instead of a side
+  panel. On phones the categories come first, then one at a time with a way back. It reopens on the last category,
+  and the command palette opens Appearance, Push notifications, Settings file and Updates directly.
+
 ## 0.1.36 — 2026-12-04
 
 **New**

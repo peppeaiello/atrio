@@ -12,6 +12,7 @@ import NetworkPanel from '@/components/home/NetworkPanel.vue'
 import DiskUsagePanel from '@/components/home/DiskUsagePanel.vue'
 import FolderBackups from '@/components/home/FolderBackups.vue'
 import BackupCenter from '@/components/home/BackupCenter.vue'
+import ServerHub from '@/components/home/ServerHub.vue'
 import RestoreAll from '@/components/home/RestoreAll.vue'
 import TailscalePanel from '@/components/home/TailscalePanel.vue'
 import WhatsNew from '@/components/home/WhatsNew.vue'
@@ -41,6 +42,7 @@ export default {
     DiskUsagePanel,
     FolderBackups,
     BackupCenter,
+    ServerHub,
     RestoreAll,
     TailscalePanel,
     WhatsNew,
@@ -402,6 +404,7 @@ export default {
     <DiskUsagePanel />
     <FolderBackups />
     <BackupCenter />
+    <ServerHub />
     <RestoreAll />
     <TailscalePanel />
     <WhatsNew />
