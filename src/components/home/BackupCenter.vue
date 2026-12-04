@@ -251,6 +251,11 @@ export default {
 			this.close()
 			this.$EventBus.$emit('atrio:open-restore-all')
 		},
+		// The key that opens every backup, in Settings next to the settings file
+		openKey() {
+			this.close()
+			this.$EventBus.$emit('atrio:open-settings', 'file')
+		},
 		copyInstall() {
 			copyText(this, this.install)
 		},
@@ -308,6 +313,13 @@ export default {
 							</dl>
 							<p v-if="!connected" class="atrio-backups-error" role="alert">{{ $t('This folder is not connected right now: plug in the disk or reconnect the folder, or choose another one.') }}</p>
 
+							<div class="atrio-center-restore">
+								<span>{{ $t('Every backup opens only with this server\'s backup key: keep a copy somewhere else.') }}</span>
+								<button class="atrio-button is-small" type="button" @click="openKey">
+									<b-icon icon="key-outline" pack="mdi" size="is-16" />
+									{{ $t('Backup key') }}
+								</button>
+							</div>
 							<div class="atrio-center-restore">
 								<span>{{ $t('New machine? Put every app back from its backups at once.') }}</span>
 								<button class="atrio-button is-small" type="button" @click="openRestoreAll">

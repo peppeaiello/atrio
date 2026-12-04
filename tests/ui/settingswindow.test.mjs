@@ -82,7 +82,7 @@ test('wide screens: Escape closes even with a category open', () => {
 test('the title names the open category, and Updates has a dot when something waits', () => {
 	const { vm } = settings()
 	vm.settingsCategory = 'file'
-	assert.equal(vm.settingsCurrent.title, 'Settings file')
+	assert.equal(vm.settingsCurrent.title, 'Settings file and backup key')
 	vm.settingsCategory = ''
 	assert.equal(vm.settingsCurrent, null)
 	assert.equal(vm.settingsAttention.updates, '')

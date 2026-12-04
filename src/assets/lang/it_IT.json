@@ -1491,5 +1491,14 @@
   "Language and wallpaper": "Lingua e sfondo",
   "CasaOS and Atrio versions": "Versioni di CasaOS e Atrio",
   "{count} more": "altri {count}",
-  "Not listed yet: open the Backup center once.": "Non ancora elencate: apri una volta il Centro backup."
+  "Not listed yet: open the Backup center once.": "Non ancora elencate: apri una volta il Centro backup.",
+  "Every backup of this server is encrypted and signed with this key. Without it, the backups cannot be opened on another machine: keep a copy away from this server, for example in a password manager. The settings file carries it too.": "Ogni backup di questo server è cifrato e firmato con questa chiave. Senza, su un'altra macchina i backup non si aprono: tienine una copia lontano da questo server, per esempio in un gestore di password. Anche il file delle impostazioni la contiene.",
+  "No key yet: it is made with the first backup.": "Ancora nessuna chiave: si crea con il primo backup.",
+  "Open a backup without Atrio": "Aprire un backup senza Atrio",
+  "Each backup is a .tar.gz file in the backup folder, with a .info file of the same name that says when it was made. On any Linux or Mac computer with openssl:": "Ogni backup è un file .tar.gz nella cartella dei backup, con accanto un file .info con lo stesso nome che dice quando è stato fatto. Su qualsiasi computer Linux o Mac con openssl:",
+  "Put the key, on one line, in a file named backup.key next to the backup.": "Metti la chiave, su una riga, in un file chiamato backup.key accanto al backup.",
+  "In that folder, run this command, with the name of the backup in place of BACKUP:": "In quella cartella esegui questo comando, con il nome del backup al posto di BACKUP:",
+  "The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.": "I file tornano nella cartella restored, con i loro percorsi completi. I backup fatti prima di Atrio 0.1.15 non sono cifrati: basta tar per aprirli.",
+  "Every backup opens only with this server's backup key: keep a copy somewhere else.": "Ogni backup si apre solo con la chiave dei backup di questo server: tienine una copia altrove.",
+  "Settings file and backup key": "File delle impostazioni e chiave"
 }

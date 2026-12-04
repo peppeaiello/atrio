@@ -2,6 +2,7 @@
 import AtrioUpdate from '@/components/settings/AtrioUpdate.vue'
 import PushAlerts from '@/components/settings/PushAlerts.vue'
 import SettingsBackup from '@/components/settings/SettingsBackup.vue'
+import BackupKey from '@/components/settings/BackupKey.vue'
 import UnusedImages from '@/components/settings/UnusedImages.vue'
 import { startRechecking, updateAvailable as atrioUpdateAvailable } from '@/plugins/atrioRelease'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
@@ -28,7 +29,7 @@ const SETTINGS_CATEGORIES = [
   { id: 'storage', icon: 'harddisk', title: 'Storage' },
   { id: 'updates', icon: 'update', title: 'Updates' },
   { id: 'alerts', icon: 'bell-ring-outline', title: 'Push notifications' },
-  { id: 'file', icon: 'file-cog-outline', title: 'Settings file' },
+  { id: 'file', icon: 'file-key-outline', title: 'Settings file and backup key' },
   { id: 'system', icon: 'server', title: 'System' },
 ]
 
@@ -66,6 +67,7 @@ export default {
     AtrioUpdate,
     PushAlerts,
     SettingsBackup,
+    BackupKey,
     UnusedImages,
     AccountPanel,
     PowerScreen,
@@ -932,6 +934,8 @@ export default {
               <PushAlerts v-show="settingsCategory === 'alerts'" />
 
               <SettingsBackup v-show="settingsCategory === 'file'" />
+
+              <BackupKey v-show="settingsCategory === 'file'" />
 
               <section v-show="settingsCategory === 'system'" class="atrio-settings-section">
                 <h3>{{ $t('System') }}</h3>

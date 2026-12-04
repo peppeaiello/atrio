@@ -1491,5 +1491,14 @@
   "Language and wallpaper": "Language and wallpaper",
   "CasaOS and Atrio versions": "CasaOS and Atrio versions",
   "{count} more": "{count} more",
-  "Not listed yet: open the Backup center once.": "Not listed yet: open the Backup center once."
+  "Not listed yet: open the Backup center once.": "Not listed yet: open the Backup center once.",
+  "Every backup of this server is encrypted and signed with this key. Without it, the backups cannot be opened on another machine: keep a copy away from this server, for example in a password manager. The settings file carries it too.": "Every backup of this server is encrypted and signed with this key. Without it, the backups cannot be opened on another machine: keep a copy away from this server, for example in a password manager. The settings file carries it too.",
+  "No key yet: it is made with the first backup.": "No key yet: it is made with the first backup.",
+  "Open a backup without Atrio": "Open a backup without Atrio",
+  "Each backup is a .tar.gz file in the backup folder, with a .info file of the same name that says when it was made. On any Linux or Mac computer with openssl:": "Each backup is a .tar.gz file in the backup folder, with a .info file of the same name that says when it was made. On any Linux or Mac computer with openssl:",
+  "Put the key, on one line, in a file named backup.key next to the backup.": "Put the key, on one line, in a file named backup.key next to the backup.",
+  "In that folder, run this command, with the name of the backup in place of BACKUP:": "In that folder, run this command, with the name of the backup in place of BACKUP:",
+  "The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.": "The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.",
+  "Every backup opens only with this server's backup key: keep a copy somewhere else.": "Every backup opens only with this server's backup key: keep a copy somewhere else.",
+  "Settings file and backup key": "Settings file and backup key"
 }

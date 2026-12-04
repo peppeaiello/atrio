@@ -1337,5 +1337,14 @@
   "Security updates": "安全更新",
   "Yes": "是",
   "No": "否",
-  "Latest": "最近"
+  "Latest": "最近",
+  "Every backup of this server is encrypted and signed with this key. Without it, the backups cannot be opened on another machine: keep a copy away from this server, for example in a password manager. The settings file carries it too.": "此服务器的每个备份都使用此密钥加密和签名。没有它，备份无法在其他机器上打开：请将副本保存在此服务器之外，例如密码管理器中。设置文件中也包含它。",
+  "No key yet: it is made with the first backup.": "还没有密钥：首次备份时创建。",
+  "Open a backup without Atrio": "不使用 Atrio 打开备份",
+  "Each backup is a .tar.gz file in the backup folder, with a .info file of the same name that says when it was made. On any Linux or Mac computer with openssl:": "每个备份都是备份文件夹中的一个 .tar.gz 文件，旁边有一个同名的 .info 文件，记录其创建时间。在任何装有 openssl 的 Linux 或 Mac 电脑上：",
+  "Put the key, on one line, in a file named backup.key next to the backup.": "将密钥单独一行写入备份旁边名为 backup.key 的文件。",
+  "In that folder, run this command, with the name of the backup in place of BACKUP:": "在该文件夹中运行此命令，用备份名称替换 BACKUP：",
+  "The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.": "文件会恢复到 restored 文件夹中，保留完整路径。Atrio 0.1.15 之前的备份未加密：只用 tar 即可打开。",
+  "Every backup opens only with this server's backup key: keep a copy somewhere else.": "每个备份只能用此服务器的备份密钥打开：请在别处保存一份副本。",
+  "Settings file and backup key": "设置文件和备份密钥"
 }

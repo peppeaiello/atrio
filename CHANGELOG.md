@@ -10,9 +10,12 @@ What changes in each Atrio release. The section for a version is also the text o
   backup center, the folder backups and the activity, each with a green, yellow or red dot, and one page each with
   the details and a way to the full panel. Its tile says how many things ask for a look.
 - **Settings** is an app too, next to Server, and the settings open as a window with categories (Appearance,
-  Dashboard, Web search, Network, Storage, Updates, Push notifications, Settings file, System) instead of a side
+  Dashboard, Web search, Network, Storage, Updates, Push notifications, Settings file and backup key, System) instead of a side
   panel. On phones the categories come first, then one at a time with a way back. It reopens on the last category,
   and the command palette opens Appearance, Push notifications, Settings file and Updates directly.
+- **The backup key in sight**: Settings → Settings file and backup key shows the key that encrypts every backup,
+  only on request and with what losing it means, plus how to open a backup without Atrio (one openssl command to
+  copy). The backup center links to it.
 
 ## 0.1.36 — 2026-12-04
 
