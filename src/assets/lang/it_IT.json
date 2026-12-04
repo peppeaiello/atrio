@@ -1524,5 +1524,22 @@
   "Folders of {app}": "Cartelle di {app}",
   "also used by other apps": "usata anche da altre app",
   "not read": "non letta",
-  "Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while.": "Cartella di rete o archivio cloud: i backup delle cartelle vengono scritti direttamente lì. I backup delle app vengono fatti prima su questo server e inviati dopo, quindi per un po' serve lo stesso spazio libero anche qui."
+  "Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while.": "Cartella di rete o archivio cloud: i backup delle cartelle vengono scritti direttamente lì. I backup delle app vengono fatti prima su questo server e inviati dopo, quindi per un po' serve lo stesso spazio libero anche qui.",
+  "Apps in HTTPS": "App in HTTPS",
+  "Open an app with a secure HTTPS address, only from your devices on Tailscale: some apps need it, such as Vaultwarden, or installing an app on the phone. Nothing is opened to the internet.": "Apri un'app con un indirizzo HTTPS sicuro, solo dai tuoi dispositivi su Tailscale: alcune app ne hanno bisogno, come Vaultwarden, o per installare un'app sul telefono. Niente viene aperto su internet.",
+  "HTTPS is off in your tailnet. Turn it on in Tailscale's DNS settings, under HTTPS Certificates, then look again here.": "HTTPS è spento nella tua tailnet. Accendilo nelle impostazioni DNS di Tailscale, alla voce HTTPS Certificates, poi guarda di nuovo qui.",
+  "Tailscale then writes the names of your devices in a public log of certificates: use names that say nothing private.": "Tailscale scrive poi i nomi dei tuoi dispositivi in un registro pubblico dei certificati: usa nomi che non dicono niente di privato.",
+  "Open the DNS settings": "Apri le impostazioni DNS",
+  "Look again": "Guarda di nuovo",
+  "No app with a port of its own on this server.": "Nessuna app con una porta propria su questo server.",
+  "The app now has another port: turn it off and on again.": "L'app ora ha un'altra porta: spegni e riaccendi.",
+  "Removed from Tailscale outside Atrio: turn it on again.": "Tolta da Tailscale fuori da Atrio: riaccendila.",
+  "Port {port}, plain http": "Porta {port}, http semplice",
+  "{title} in HTTPS": "{title} in HTTPS",
+  "Tailscale is not connected": "Tailscale non è connesso",
+  "HTTPS is not turned on in your tailnet": "HTTPS non è acceso nella tua tailnet",
+  "The app does not answer on its port: start it and try again": "L'app non risponde sulla sua porta: avviala e riprova",
+  "No free port was found for the app": "Non è stata trovata una porta libera per l'app",
+  "Tailscale did not share the app": "Tailscale non ha condiviso l'app",
+  "Tailscale did not stop sharing the app": "Tailscale non ha smesso di condividere l'app"
 }

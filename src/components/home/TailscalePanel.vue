@@ -6,12 +6,16 @@
 import api from '@/service/api.js'
 import { copyText } from '@/plugins/copyText'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
-import { backupRun, backupsInstalled, escapeHtml, lastTailscale, tailscale } from '@/plugins/appBackup'
+import { backupRun, backupsInstalled, escapeHtml, lastTailscale, tailscale, tailscaleServe } from '@/plugins/appBackup'
+import { httpsReady, portChanged, serveHost, serveRows } from '@/plugins/tailscaleServe'
+import { ice_i18n } from '@/mixins/base/common-i18n'
 import QrCode from './QrCode.vue'
 
 // While a sign-in is waiting, how often to look whether it is done
 const WAIT_POLL_MS = 3000
 const ADMIN = 'https://login.tailscale.com/admin/machines'
+// Where HTTPS certificates are turned on for the tailnet
+const ADMIN_DNS = 'https://login.tailscale.com/admin/dns'
 // As Tailscale names the systems, and how people write them
 const OS_NAMES = { android: 'Android', iOS: 'iOS', macOS: 'macOS', windows: 'Windows', linux: 'Linux', freebsd: 'FreeBSD', tvOS: 'tvOS' }
 const OS_ICONS = { android: 'android', iOS: 'apple-ios', macOS: 'apple', tvOS: 'apple', windows: 'microsoft-windows', linux: 'linux' }
@@ -21,7 +25,7 @@ export default {
 	compatConfig: { MODE: 3 },
 	components: { QrCode },
 	data() {
-		return { open: false, info: null, loading: false, busy: '', error: '', port: '' }
+		return { open: false, info: null, loading: false, busy: '', error: '', port: '', grid: [] }
 	},
 	computed: {
 		status() {
@@ -88,6 +92,22 @@ export default {
 		adminUrl() {
 			return ADMIN
 		},
+		dnsUrl() {
+			return ADMIN_DNS
+		},
+		httpsReady() {
+			return httpsReady(this.status)
+		},
+		serveList() {
+			return this.info?.serve || []
+		},
+		// Apps with a port on the server, to open in HTTPS from the tailnet
+		serveApps() {
+			return serveRows(this.grid, this.serveList, serveHost(this.status)).map((row) => ({
+				...row,
+				moved: portChanged(row, this.serveList),
+			}))
+		},
 	},
 	mounted() {
 		this.$EventBus.$on('atrio:open-tailscale', this.show)
@@ -106,6 +126,7 @@ export default {
 			this.error = ''
 			this.$nextTick(() => this.$refs.sheet?.focus())
 			this.loadPort()
+			this.loadGrid()
 			if (!(await backupsInstalled())) {
 				this.error = this.$t('This needs the service on the server. Run the install command on the server.')
 				return
@@ -131,6 +152,21 @@ export default {
 			}
 			catch (e) {
 				this.port = location.protocol === 'http:' ? location.port : ''
+			}
+		},
+		async loadGrid() {
+			try {
+				const res = await this.$openAPI.appGrid.getAppGrid()
+				this.grid = (res.data.data || []).filter((app) => app.app_type === 'v2app').map((app) => ({
+					name: app.name,
+					title: ice_i18n(app.title) || app.name,
+					icon: app.icon || this.$asset('@/assets/img/app/default.svg'),
+					port: app.port,
+					scheme: app.scheme,
+				}))
+			}
+			catch (e) {
+				// No list of apps: the section says there is none
 			}
 		},
 		async refresh() {
@@ -191,6 +227,27 @@ export default {
 		},
 		install() {
 			this.act('install', 'Tailscale is installed')
+		},
+		// Shares an app in HTTPS, or stops: one at a time, as the server takes them
+		async serve(app, on) {
+			// Nothing to change (a switch that answers twice, or a list read before the last change)
+			if (this.busy || on === Boolean(app.shared?.active) && (on || !app.shared)) return
+			this.busy = `serve:${app.name}`
+			clearTimeout(this.timer)
+			while (this.loading) await new Promise((resolve) => setTimeout(resolve, 200))
+			try {
+				this.info = await tailscaleServe(app.name, on, app.port, app.scheme)
+				this.error = ''
+			}
+			catch (e) {
+				const message = e.message === 'Unknown request'
+					? 'This needs the latest version of the service on the server. Reload the page in a minute: Atrio brings it up to date by itself.'
+					: e.message || 'Something went wrong'
+				this.$buefy.toast.open({ message: escapeHtml(this.$t(message, { port: app.port })), type: 'is-danger', duration: 6000 })
+			}
+			finally {
+				this.busy = ''
+			}
 		},
 		signIn() {
 			this.act('login')
@@ -342,6 +399,48 @@ export default {
 										<p class="atrio-tailscale-note">{{ $t('The same name with the port of an app opens that app.') }}</p>
 									</div>
 								</div>
+							</section>
+
+							<section>
+								<h3>{{ $t('Apps in HTTPS') }}</h3>
+								<p class="atrio-tailscale-text">{{ $t('Open an app with a secure HTTPS address, only from your devices on Tailscale: some apps need it, such as Vaultwarden, or installing an app on the phone. Nothing is opened to the internet.') }}</p>
+								<template v-if="!httpsReady">
+									<p class="atrio-tailscale-text">{{ $t('HTTPS is off in your tailnet. Turn it on in Tailscale\'s DNS settings, under HTTPS Certificates, then look again here.') }}</p>
+									<p class="atrio-tailscale-note">{{ $t('Tailscale then writes the names of your devices in a public log of certificates: use names that say nothing private.') }}</p>
+									<div class="atrio-tailscale-actions">
+										<a :href="dnsUrl" class="atrio-button is-primary" rel="noopener noreferrer" target="_blank">
+											<b-icon icon="open-in-new" custom-size="mdi-18px" pack="mdi" />{{ $t('Open the DNS settings') }}
+										</a>
+										<button :disabled="Boolean(busy) || loading" class="atrio-button" type="button" @click="refresh">
+											<span v-if="loading" class="atrio-update-spinner" />{{ $t('Look again') }}
+										</button>
+									</div>
+								</template>
+								<p v-else-if="!serveApps.length" class="atrio-config-empty">{{ $t('No app with a port of its own on this server.') }}</p>
+								<ul v-else class="atrio-tailscale-devices atrio-tailscale-apps">
+									<li v-for="app in serveApps" :key="app.name">
+										<img :src="app.icon" alt="" class="atrio-tailscale-app-icon" />
+										<span class="atrio-tailscale-device-name">
+											<span translate="no">{{ app.title }}</span>
+											<template v-if="app.shared && app.shared.active">
+												<span class="atrio-tailscale-address is-app">
+													<code>{{ app.shared.url }}</code>
+													<button :aria-label="$t('Copy')" class="atrio-icon-button" type="button" @click="copy(app.shared.url)">
+														<b-icon icon="content-copy" custom-size="mdi-18px" pack="mdi" />
+													</button>
+													<a :aria-label="$t('Open')" :href="app.shared.url" class="atrio-icon-button" rel="noopener noreferrer" target="_blank">
+														<b-icon icon="open-in-new" custom-size="mdi-18px" pack="mdi" />
+													</a>
+												</span>
+												<small v-if="app.moved" class="is-warning">{{ $t('The app now has another port: turn it off and on again.') }}</small>
+											</template>
+											<small v-else-if="app.shared">{{ $t('Removed from Tailscale outside Atrio: turn it on again.') }}</small>
+											<small v-else>{{ $t('Port {port}, plain http', { port: app.port }) }}</small>
+										</span>
+										<span v-if="busy === `serve:${app.name}`" class="atrio-update-spinner" />
+										<b-switch :aria-label="$t('{title} in HTTPS', { title: app.title })" :disabled="Boolean(busy)" :model-value="Boolean(app.shared && app.shared.active)" class="mr-0" @update:model-value="serve(app, $event)" />
+									</li>
+								</ul>
 							</section>
 
 							<section>
@@ -608,6 +707,24 @@ export default {
 		i {
 			background: #22c55e;
 		}
+	}
+}
+
+.atrio-tailscale-app-icon {
+	flex: none;
+	width: 2rem;
+	height: 2rem;
+	border-radius: 0.5rem;
+	object-fit: contain;
+}
+
+.atrio-tailscale-apps {
+	.atrio-tailscale-address.is-app {
+		margin-top: 0.375rem;
+	}
+
+	small.is-warning {
+		color: #fde68a;
 	}
 }
 

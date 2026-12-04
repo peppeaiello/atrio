@@ -18,6 +18,12 @@ What changes in each Atrio release. The section for a version is also the text o
   time. App backups do not change.
 - **What fills the disk** shows the folders of each app: the arrow next to an app lists the folders it uses on that
   disk, with their size and a way to open them in Files, so a large total says where it is.
+- **Apps in HTTPS through Tailscale.** In Remote access, a switch next to each app gives it a secure HTTPS address
+  such as `https://myserver.tail1234.ts.net:8443/`, reachable only from your own devices on Tailscale and never
+  from the internet (Tailscale Serve, not Funnel). Some apps need HTTPS to work, Vaultwarden for one, and phones
+  need it to install a web app. Each app gets a port of its own from 8443 up; anything set up by hand with
+  `tailscale serve` is left as it is, and an uninstalled app stops being shared. It needs HTTPS certificates turned
+  on in the tailnet's DNS settings, which the panel links to.
 
 **Fixed**
 

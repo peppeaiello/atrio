@@ -1,3 +1,7 @@
 #!/bin/sh
-# A stand-in for ss -tinpH in the tests: the connections are in $FAKE_DOCKER/sockets, as ss prints them
-cat "$FAKE_DOCKER/sockets" 2>/dev/null
+# A stand-in for ss in the tests: the connections (ss -tinpH) are in $FAKE_DOCKER/sockets, as ss prints them;
+# the listening ports (ss -Htln) in $FAKE_DOCKER/listening
+case "$*" in
+	*l*) cat "$FAKE_DOCKER/listening" 2>/dev/null ;;
+	*) cat "$FAKE_DOCKER/sockets" 2>/dev/null ;;
+esac

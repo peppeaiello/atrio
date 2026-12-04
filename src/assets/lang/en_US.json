@@ -1524,5 +1524,22 @@
   "Folders of {app}": "Folders of {app}",
   "also used by other apps": "also used by other apps",
   "not read": "not read",
-  "Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while.": "Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while."
+  "Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while.": "Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while.",
+  "Apps in HTTPS": "Apps in HTTPS",
+  "Open an app with a secure HTTPS address, only from your devices on Tailscale: some apps need it, such as Vaultwarden, or installing an app on the phone. Nothing is opened to the internet.": "Open an app with a secure HTTPS address, only from your devices on Tailscale: some apps need it, such as Vaultwarden, or installing an app on the phone. Nothing is opened to the internet.",
+  "HTTPS is off in your tailnet. Turn it on in Tailscale's DNS settings, under HTTPS Certificates, then look again here.": "HTTPS is off in your tailnet. Turn it on in Tailscale's DNS settings, under HTTPS Certificates, then look again here.",
+  "Tailscale then writes the names of your devices in a public log of certificates: use names that say nothing private.": "Tailscale then writes the names of your devices in a public log of certificates: use names that say nothing private.",
+  "Open the DNS settings": "Open the DNS settings",
+  "Look again": "Look again",
+  "No app with a port of its own on this server.": "No app with a port of its own on this server.",
+  "The app now has another port: turn it off and on again.": "The app now has another port: turn it off and on again.",
+  "Removed from Tailscale outside Atrio: turn it on again.": "Removed from Tailscale outside Atrio: turn it on again.",
+  "Port {port}, plain http": "Port {port}, plain http",
+  "{title} in HTTPS": "{title} in HTTPS",
+  "Tailscale is not connected": "Tailscale is not connected",
+  "HTTPS is not turned on in your tailnet": "HTTPS is not turned on in your tailnet",
+  "The app does not answer on its port: start it and try again": "The app does not answer on its port: start it and try again",
+  "No free port was found for the app": "No free port was found for the app",
+  "Tailscale did not share the app": "Tailscale did not share the app",
+  "Tailscale did not stop sharing the app": "Tailscale did not stop sharing the app"
 }

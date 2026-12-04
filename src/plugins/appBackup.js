@@ -235,6 +235,15 @@ export async function tailscale(op = 'status') {
 	return readJson(`${STATE}/tailscale.json`)
 }
 
+/**
+ * Shares an app in HTTPS inside the tailnet (Tailscale Serve, on a port of its own from 8443 up), or stops
+ * sharing it, and resolves with tailscale.json as tailscale() does. `port` and `scheme` are the app's own.
+ */
+export async function tailscaleServe(app, on, port, scheme) {
+	await run({ ACTION: 'tailscale', APP: app, OP: on ? 'serve-on' : 'serve-off', ...(on ? { PORT: String(port), SCHEME: scheme } : {}) })
+	return readJson(`${STATE}/tailscale.json`)
+}
+
 /** What the server found last time, without asking again (null before the first time). */
 export function lastTailscale() {
 	return readJson(`${STATE}/tailscale.json`)

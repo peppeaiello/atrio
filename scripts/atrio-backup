@@ -60,8 +60,9 @@ AUTO="" AUTO_RUN=0
 DEVICE="" KIND=""
 # Folder backups: which folder (JOB, made from its path), and how a backup is put back (MODE)
 JOB="" MODE="" FOLDER_PATH="" RESTORE_TMP=""
-# Tailscale: what to do (status, install, up, login, down, logout)
-OP=""
+# Tailscale: what to do (status, install, up, login, down, logout, serve-on, serve-off), and for serve-on
+# the app's own port on this server and whether it answers in http or https
+OP="" APP_PORT="" APP_SCHEME=http
 # Restoring every app (restore-all): "app/id" for each one, and the installed apps that may be replaced
 RESTORE_ITEMS=() REPLACE_APPS=()
 # Set while a restore runs as one step of restore-all: it reports with the token of that request
@@ -168,7 +169,7 @@ log_result() {
 		update-app) [ "$1" = ok ] && detail="$ID" ;;
 		remove-images|export-settings|import-settings) ;;
 		# Looking is not logged, changing is
-		tailscale) [ "$OP" = status ] && return 0; detail="$OP${2:+: $2}" ;;
+		tailscale) [ "$OP" = status ] && return 0; detail="$OP${2:+: $2}"; [ "$1" = ok ] && [ "$OP" = serve-on ] && detail="$OP $SERVE_PORT" ;;
 		*) return 0 ;;
 	esac
 	# The nightly run has its own line, so the log tells it from an update made by hand
@@ -265,7 +266,9 @@ read_request() {
 			KIND) [[ "$value" =~ ^(short|long)$ ]] && KIND="$value" ;;
 			# Tags can have capitals (MinIO's "RELEASE.2025-…Z")
 			SET_IMAGE) if [[ "$value" =~ ^[A-Za-z0-9._-]+=[a-z0-9][A-Za-z0-9._/:@-]*$ ]]; then NEW_IMAGES+=("$value"); else BAD_IMAGE=1; fi ;;
-			OP) [[ "$value" =~ ^(status|install|up|login|down|logout)$ ]] && OP="$value" ;;
+			OP) [[ "$value" =~ ^(status|install|up|login|down|logout|serve-on|serve-off)$ ]] && OP="$value" ;;
+			PORT) [[ "$value" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$value" -le 65535 ] && APP_PORT="$value" ;;
+			SCHEME) [[ "$value" =~ ^https?$ ]] && APP_SCHEME="$value" ;;
 			JOB) [[ "$value" =~ ^[a-f0-9]{12}$ ]] && JOB="$value" ;;
 			MODE) [[ "$value" =~ ^(copy|replace)$ ]] && MODE="$value" ;;
 			RESTORE) [[ "$value" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*/[0-9]{8}-[0-9]{6}(-[0-9]+)?$ ]] && RESTORE_ITEMS+=("$value") ;;
@@ -3549,7 +3552,9 @@ write_tailscale() {
 	fi
 	{
 		printf '{"time":"%s","installed":%s,"version":"%s","daemon":"%s","status":' "$(date -Iseconds)" "$installed" "$(json "$version")" "$(json "$daemon")"
-		printf '%s}\n' "$status"
+		printf '%s,"serve":[' "$status"
+		ts_serve_list
+		printf ']}\n'
 	} > "$STATE/tailscale.json.tmp"
 	# It names the devices and the account: for the page only, read by CasaOS as root
 	chmod 600 "$STATE/tailscale.json.tmp"
@@ -3590,6 +3595,124 @@ ts_install() {
 	rm -f "$STATE/tailscale-install.log"
 }
 
+# --- Apps in HTTPS through Tailscale Serve ---
+# One app per port on the server's tailnet name (https://<name>.ts.net:8443/ and up), inside the tailnet
+# only, never Funnel. Tailscale's own command changes its configuration (it keeps what the user set up by
+# hand with `tailscale serve`); Atrio remembers in TS_SERVE which ports are its own, "app port target" a
+# line, and never touches the others. Tailscale keeps the configuration across restarts.
+TS_SERVE="$STATE/tailscale-serve"
+TS_SERVE_FIRST="${ATRIO_TS_SERVE_FIRST:-8443}"
+SERVE_PORT=""
+
+ts_cli() {
+	timeout 30 tailscale --socket="$TS_SOCKET" "$@"
+}
+
+# Tailscale's Serve configuration on one line, {} when there is none
+ts_serve_config() {
+	local out
+	out=$(ts_cli serve status --json 2>/dev/null | tr -d ' \t\r\n')
+	[ "${out:0:1}" = "{" ] && printf '%s' "$out" || printf '{}'
+}
+
+# Whether this port of the configuration still sends to this target (as Atrio set it)
+ts_serve_has() {
+	case "$1" in *":$2\":{\"Handlers\":{\"/\":{\"Proxy\":\"$3\"}}}"*) return 0 ;; esac
+	return 1
+}
+
+# Whether Tailscale's configuration has something on this port
+ts_serve_port_used() {
+	case "$1" in *"\"TCP\":{"*"\"$2\":{"*) return 0 ;; esac
+	return 1
+}
+
+# HTTPS certificates are turned on in the tailnet's DNS settings: Tailscale then lists the name they are for
+ts_https_ready() {
+	ts_status | tr -d ' \t\r\n' | grep -q '"CertDomains":\["'
+}
+
+# Atrio's apps in HTTPS for the page: {"app","port","target","active"}, active while Tailscale still has it
+ts_serve_list() {
+	[ -s "$TS_SERVE" ] || return 0
+	local config app port target sep=""
+	config=$(ts_serve_config)
+	while read -r app port target; do
+		[ -n "$target" ] || continue
+		printf '%s{"app":"%s","port":%s,"target":"%s","active":%s}' "$sep" "$(json "$app")" "$port" "$(json "$target")" \
+			"$(ts_serve_has "$config" "$port" "$target" && echo true || echo false)"
+		sep=","
+	done < "$TS_SERVE"
+}
+
+ts_serve_forget() {
+	[ -f "$TS_SERVE" ] || return 0
+	awk -v app="$1" '$1 != app' "$TS_SERVE" > "$TS_SERVE.tmp" && mv "$TS_SERVE.tmp" "$TS_SERVE"
+	chmod 644 "$TS_SERVE"
+}
+
+# A port for a new app: from 8443 up, not used by Tailscale's configuration, by Atrio's other apps or by
+# anything listening on the server
+ts_serve_free_port() {
+	local config listening port
+	config=$(ts_serve_config)
+	listening=$(ss -Htln 2>/dev/null | awk '{print $4}' | sed 's/.*://')
+	for ((port = TS_SERVE_FIRST; port < TS_SERVE_FIRST + 100; port++)); do
+		ts_serve_port_used "$config" "$port" && continue
+		awk -v p="$port" '$2 == p { found = 1 } END { exit !found }' "$TS_SERVE" 2>/dev/null && continue
+		printf '%s\n' "$listening" | grep -qx "$port" && continue
+		printf '%s' "$port"
+		return 0
+	done
+	return 1
+}
+
+ts_serve_on() {
+	[ -n "$APP_PORT" ] && [ "$APP" != atrio ] || fail "Unknown request"
+	[ "$(ts_backend)" = Running ] || fail "Tailscale is not connected"
+	ts_https_ready || fail "HTTPS is not turned on in your tailnet"
+	local target="http://127.0.0.1:$APP_PORT" old_port old_target config
+	# An app in https with its own certificate, which Tailscale cannot check
+	[ "$APP_SCHEME" = https ] && target="https+insecure://127.0.0.1:$APP_PORT"
+	curl -sk -o /dev/null --max-time 10 "${target/https+insecure/https}/" >/dev/null 2>&1 || fail "The app does not answer on its port: start it and try again"
+	read -r old_port old_target < <(awk -v app="$APP" '$1 == app { print $2, $3 }' "$TS_SERVE" 2>/dev/null)
+	config=$(ts_serve_config)
+	# Shared before: the same address again, unless someone else took its port since
+	if [ -n "$old_port" ] && { ts_serve_has "$config" "$old_port" "$old_target" || ! ts_serve_port_used "$config" "$old_port"; }; then
+		SERVE_PORT="$old_port"
+		# The app's port changed: its old entry goes first
+		[ "$old_target" != "$target" ] && ts_serve_has "$config" "$old_port" "$old_target" && ts_cli serve --https="$old_port" off >/dev/null 2>&1 < /dev/null
+	else
+		SERVE_PORT=$(ts_serve_free_port) || fail "No free port was found for the app"
+	fi
+	ts_cli serve --bg --https="$SERVE_PORT" "$target" >/dev/null 2>&1 < /dev/null || fail "Tailscale did not share the app"
+	ts_serve_has "$(ts_serve_config)" "$SERVE_PORT" "$target" || fail "Tailscale did not share the app"
+	ts_serve_forget "$APP"
+	printf '%s %s %s\n' "$APP" "$SERVE_PORT" "$target" >> "$TS_SERVE"
+	chmod 644 "$TS_SERVE"
+}
+
+# Only Atrio's own entry, and only while it still sends where Atrio set it
+ts_serve_off() {
+	local port target
+	read -r port target < <(awk -v app="$1" '$1 == app { print $2, $3 }' "$TS_SERVE" 2>/dev/null)
+	[ -n "$port" ] || return 0
+	if ts_serve_has "$(ts_serve_config)" "$port" "$target"; then
+		ts_cli serve --https="$port" off >/dev/null 2>&1 < /dev/null || return 1
+	fi
+	ts_serve_forget "$1"
+}
+
+# Uninstalled apps stop being shared, with the automatic updates (forget_removed_apps)
+ts_serve_removed() {
+	[ -s "$TS_SERVE" ] && [ -d "$APPS" ] || return 0
+	ts_installed || return 0
+	local app
+	for app in $(awk '{print $1}' "$TS_SERVE"); do
+		[ -f "$APPS/$app/docker-compose.yml" ] || ts_serve_off "$app"
+	done
+}
+
 do_tailscale() {
 	[ -n "$OP" ] || fail "Unknown request"
 	write_status running "$OP"
@@ -3626,6 +3749,13 @@ do_tailscale() {
 			;;
 		logout)
 			ts_api POST logout || fail "Tailscale did not sign out"
+			;;
+		serve-on)
+			ts_serve_on
+			;;
+		serve-off)
+			[ "$APP" != atrio ] || fail "Unknown request"
+			ts_serve_off "$APP" || fail "Tailscale did not stop sharing the app"
 			;;
 	esac
 	write_tailscale
@@ -4173,6 +4303,7 @@ case "${1:-}" in
 		run_schedules
 		run_folder_schedules
 		forget_removed_apps
+		ts_serve_removed
 		run_auto_updates
 		run_verify_schedule
 		exit 0
