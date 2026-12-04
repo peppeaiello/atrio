@@ -81,8 +81,8 @@ test('wide screens: Escape closes even with a category open', () => {
 
 test('the title names the open category, and Updates has a dot when something waits', () => {
 	const { vm } = settings()
-	vm.settingsCategory = 'file'
-	assert.equal(vm.settingsCurrent.title, 'Settings file and backup key')
+	vm.settingsCategory = 'backup'
+	assert.equal(vm.settingsCurrent.title, 'Backup')
 	vm.settingsCategory = ''
 	assert.equal(vm.settingsCurrent, null)
 	assert.equal(vm.settingsAttention.updates, '')
@@ -95,11 +95,12 @@ test('the command palette opens the settings window on a given category', () => 
 	const sent = []
 	const vm = { $t: (text) => text, apps: [], $EventBus: { $emit: (...args) => sent.push(args) } }
 	const actions = component.computed.actions.call(vm)
-	for (const id of ['appearance', 'alerts', 'file', 'updates']) {
+	// The settings file is under Backup
+	for (const [id, category] of [['appearance', 'appearance'], ['alerts', 'alerts'], ['file', 'backup'], ['updates', 'updates']]) {
 		const action = actions.find((item) => item.id === `settings-${id}`)
 		assert.ok(action, id)
 		action.run()
-		assert.deepEqual(sent.pop(), ['atrio:open-settings', id])
+		assert.deepEqual(sent.pop(), ['atrio:open-settings', category])
 	}
 })
 
@@ -109,4 +110,16 @@ test('every category has what it shows in the window, and every component there 
 	const shown = new Set([...source.matchAll(/v-show="settingsCategory === '([a-z]+)'"/g)].map((match) => match[1]))
 	const ids = component.data.call({ getInitLang: () => 'en_us', $store: { state: { user: {} } } }).settingsCategories.map((item) => item.id)
 	assert.deepEqual([...shown].sort(), [...ids].sort())
+})
+
+test('the old name of a category still opens it: the settings file is under Backup', () => {
+	phone = false
+	stored.clear()
+	stored.set('atrio:settings-category', 'file')
+	const { vm } = settings()
+	vm.openSettings()
+	assert.equal(vm.settingsCategory, 'backup')
+	vm.closeSettings(false)
+	vm.openSettings('file')
+	assert.equal(vm.settingsCategory, 'backup')
 })

@@ -46,10 +46,10 @@ export function activityTarget(event, apps = {}) {
 		case 'folder-save': return event.app ? ['atrio:open-folder-backups', event.app] : ['atrio:open-folder-backups']
 		case 'folder-remove': return ['atrio:open-folder-backups']
 		case 'restore-all': return ['atrio:open-restore-all']
-		case 'destination': return ['atrio:open-backup-center']
+		case 'destination': return ['atrio:open-settings', 'backup']
 		case 'verify': return app ? ['atrio:open-app', app, 'backup'] : ['atrio:open-backup-center']
 		case 'export-settings':
-		case 'import-settings': return ['atrio:open-settings', 'file']
+		case 'import-settings': return ['atrio:open-settings', 'backup']
 		case 'atrio-update': return ['atrio:open-settings', 'updates']
 		case 'disk-health':
 		case 'disk-test': return ['atrio:open-hardware', 'disks']

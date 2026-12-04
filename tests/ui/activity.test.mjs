@@ -25,7 +25,7 @@ test('an entry opens what it is about, only while it is there', () => {
 	assert.deepEqual(activityTarget({ action: 'folder-backup', app: '/DATA/Photos' }), ['atrio:open-folder-backups', '/DATA/Photos'])
 	assert.deepEqual(activityTarget({ action: 'verify', app: '' }), ['atrio:open-backup-center'])
 	assert.deepEqual(activityTarget({ action: 'disk-test' }), ['atrio:open-hardware', 'disks'])
-	assert.deepEqual(activityTarget({ action: 'export-settings' }), ['atrio:open-settings', 'file'])
+	assert.deepEqual(activityTarget({ action: 'export-settings' }), ['atrio:open-settings', 'backup'])
 })
 
 test('every action the list knows has a kind that a filter shows', () => {

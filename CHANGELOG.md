@@ -10,12 +10,15 @@ What changes in each Atrio release. The section for a version is also the text o
   backup center, the folder backups and the activity, each with a green, yellow or red dot, and one page each with
   the details and a way to the full panel. Its tile says how many things ask for a look.
 - **Settings** is an app too, next to Server, and the settings open as a window with categories (Appearance,
-  Dashboard, Web search, Network, Storage, Updates, Push notifications, Settings file and backup key, System)
-  instead of a side panel. On phones the categories come first, then one at a time with a way back. It reopens on the last category,
-  and the command palette opens Appearance, Push notifications, Settings file and Updates directly.
-- **The backup key in sight**: Settings → Settings file and backup key shows the key that encrypts every backup,
-  only on request and with what losing it means, plus how to open a backup without Atrio (one openssl command to
-  copy). The backup center links to it.
+  Dashboard, Web search, Network, Storage, Backup, Updates, Push notifications, System) instead of a side panel. On
+  phones the categories come first, then one at a time with a way back. It reopens on the last category, and the
+  command palette opens Appearance, Push notifications, the settings file and Updates directly.
+- **Backup in the settings**: one page with the backup folder (for apps and folders; it can still be changed in their
+  panels too), the way to the backup center, folder backups and Restore all apps, the settings file and the backup
+  key. The settings file used to have a category of its own.
+- **The backup key in sight**: Settings → Backup shows the key that encrypts every backup, only on request and with
+  what losing it means, plus how to open a backup without Atrio (one openssl command to copy). The backup center
+  links to it.
 - **A way back between panels**: a panel opened from Server, the backup center or Activity has a back button to
   the window it came from (Server → Backup center → Restore all apps, and back step by step).
 - **Activity**: filters (All, Errors, Apps, Backups, System), and an entry opens what it is about (the app, the

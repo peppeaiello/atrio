@@ -1,11 +1,9 @@
 <script>
-// Settings → System: the way to the server's panels, and restart or shut down, each asked twice.
+// Settings → System: the way to the server's panels (the backup ones are under Backup), and restart or shut down, each asked twice.
 // The restart itself and the screen that waits for the server are in TopBar.vue (`power`).
 const PANELS = [
 	{ id: 'hardware', icon: 'chip', title: 'Hardware details', open: ['atrio:open-hardware'] },
 	{ id: 'updates', icon: 'package-up', title: 'System updates', note: 'Updates of the operating system and whether a restart is needed', open: ['atrio:open-hardware', 'updates'] },
-	{ id: 'backups', icon: 'shield-check-outline', title: 'Backup center', note: 'Every app and folder, what is protected and the space the backups use', open: ['atrio:open-backup-center'] },
-	{ id: 'folders', icon: 'folder-sync-outline', title: 'Folder backups', note: 'Documents, photos and other folders, by hand or on a schedule', open: ['atrio:open-folder-backups'] },
 	{ id: 'activity', icon: 'history', title: 'Activity', note: 'Installs, updates, backups and restores', open: ['atrio:open-activity'] },
 ]
 

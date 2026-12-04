@@ -152,17 +152,17 @@ Atrio has brought their services up to date.
 
 ## Moving to a new machine
 
-1. Before, on the old server: in Atrio's settings, **Settings file and backup key → Save** downloads one file with the dashboard,
-   push alerts, backup folder and automatic backups, and the backup key, encrypted with a password you choose. Keep it
-   off the server, with its password. Your app backups should be on another disk, a network folder or a cloud drive.
+1. Before, on the old server: in Atrio's settings, **Backup → Save the settings to a file** downloads one file with the
+   dashboard, push alerts, backup folder and automatic backups, and the backup key, encrypted with a password you
+   choose. Keep it off the server, with its password. Your app backups should be on another disk, a network folder or a cloud drive.
 2. On the new machine, install CasaOS, then Atrio with the command above.
-3. In Atrio's settings, **Settings file and backup key → Load** that file. Connect the disk, network folder or cloud drive with the
-   backups in Files, and choose it again as the backup folder if its path changed.
+3. In Atrio's settings, **Backup → Load settings from a file**. Connect the disk, network folder or cloud drive with
+   the backups in Files, and choose it again as the backup folder (**Backup → Backup folder**) if its path changed.
 4. Install each app again from the App Store, then in its **Backup** tab pick the backup to restore, or use
    **Restore all apps** in the backup center to put them all back at once.
 
-Without Atrio, a backup opens with openssl and the backup key: **Settings file and backup key → Open a backup
-without Atrio** shows the command.
+Without Atrio, a backup opens with openssl and the backup key: in Atrio's settings, **Backup → Open a backup without
+Atrio** shows the command.
 
 ## Uninstall
 

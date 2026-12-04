@@ -260,7 +260,7 @@ export default {
 		// The key that opens every backup, in Settings next to the settings file
 		openKey() {
 			this.close()
-			this.$EventBus.$emit('atrio:open-settings', 'file')
+			this.$EventBus.$emit('atrio:open-settings', 'backup')
 		},
 	},
 }

@@ -1505,5 +1505,7 @@
   "Errors": "Errors",
   "Backups": "Backups",
   "Nothing here": "Nothing here",
-  "The activity could not be read": "The activity could not be read"
+  "The activity could not be read": "The activity could not be read",
+  "For the backups of apps and of folders alike. It can also be changed in their panels.": "For the backups of apps and of folders alike. It can also be changed in their panels.",
+  "On a new machine, every app back with its settings and its data": "On a new machine, every app back with its settings and its data"
 }

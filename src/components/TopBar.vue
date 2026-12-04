@@ -2,6 +2,7 @@
 import PushAlerts from '@/components/settings/PushAlerts.vue'
 import SettingsBackup from '@/components/settings/SettingsBackup.vue'
 import BackupKey from '@/components/settings/BackupKey.vue'
+import SettingsBackups from '@/components/settings/categories/SettingsBackups.vue'
 import SettingsAppearance from '@/components/settings/categories/SettingsAppearance.vue'
 import SettingsDashboard from '@/components/settings/categories/SettingsDashboard.vue'
 import SettingsNetwork from '@/components/settings/categories/SettingsNetwork.vue'
@@ -24,20 +25,23 @@ const SETTINGS_CATEGORIES = [
   { id: 'search', icon: 'magnify', title: 'Web search' },
   { id: 'network', icon: 'lan', title: 'Network' },
   { id: 'storage', icon: 'harddisk', title: 'Storage' },
+  { id: 'backup', icon: 'shield-check-outline', title: 'Backup' },
   { id: 'updates', icon: 'update', title: 'Updates' },
   { id: 'alerts', icon: 'bell-ring-outline', title: 'Push notifications' },
-  { id: 'file', icon: 'file-key-outline', title: 'Settings file and backup key' },
   { id: 'system', icon: 'server', title: 'System' },
 ]
 
 // The last category seen, kept for the browser tab's session: the window reopens where it was left
 const LAST_CATEGORY_KEY = 'atrio:settings-category'
-const isCategory = (id) => typeof id === 'string' && SETTINGS_CATEGORIES.some((item) => item.id === id)
+// Older names of a category, still asked for by links and kept in a tab's session: the settings file is under Backup
+const RENAMED = { file: 'backup' }
+const categoryOf = (id) => (typeof id === 'string' ? RENAMED[id] || id : '')
+const isCategory = (id) => SETTINGS_CATEGORIES.some((item) => item.id === categoryOf(id))
 
 function lastCategory() {
   try {
     const id = sessionStorage.getItem(LAST_CATEGORY_KEY)
-    return isCategory(id) ? id : ''
+    return isCategory(id) ? categoryOf(id) : ''
   }
   catch (e) {
     return ''
@@ -65,6 +69,7 @@ export default {
     SettingsBackup,
     BackupKey,
     SettingsAppearance,
+    SettingsBackups,
     SettingsDashboard,
     SettingsNetwork,
     SettingsSearch,
@@ -248,7 +253,7 @@ export default {
       // A category asked for (from the command palette, or another panel) opens there; else phones start
       // from the list, and wide screens from the last category seen
       const asked = isCategory(category)
-      if (asked) this.chooseSettingsCategory(category)
+      if (asked) this.chooseSettingsCategory(categoryOf(category))
       else if (!this.settingsOpen) this.settingsCategory = isPhoneLayout() ? '' : (lastCategory() || 'appearance')
       if (this.settingsOpen) return
       this.$messageBus('dashboardsetting')
@@ -570,13 +575,13 @@ export default {
               <SettingsDashboard v-show="settingsCategory === 'dashboard'" :bar-data="barData" @save="saveBar" />
               <SettingsNetwork v-show="settingsCategory === 'network'" @leave="closeSettings(false)" />
               <SettingsStorage v-show="settingsCategory === 'storage'" :raspberry-pi="isRaspberryPi" @leave="closeSettings(false)" />
+              <!-- Backup: the backup folder and the backup panels, the settings file, the backup key -->
+              <SettingsBackups v-show="settingsCategory === 'backup'" @leave="closeSettings(false)" />
+              <SettingsBackup v-show="settingsCategory === 'backup'" />
+              <BackupKey v-show="settingsCategory === 'backup'" />
               <SettingsUpdates v-show="settingsCategory === 'updates'" :update-info="updateInfo" />
 
               <PushAlerts v-show="settingsCategory === 'alerts'" />
-
-              <SettingsBackup v-show="settingsCategory === 'file'" />
-
-              <BackupKey v-show="settingsCategory === 'file'" />
 
               <SettingsSystem v-show="settingsCategory === 'system'" @leave="closeSettings(false)" @power="power" />
               </div>
