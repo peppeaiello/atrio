@@ -1385,5 +1385,8 @@
   "restic is missing on the server and could not be downloaded": "服务器上没有 restic,且无法下载",
   "The backup store was busy: it is checked again next time": "备份存储正忙:下次会再检查",
   "The backup store has damaged data": "备份存储中有损坏的数据",
-  "The backup is missing from the backup store": "备份存储中缺少此备份"
+  "The backup is missing from the backup store": "备份存储中缺少此备份",
+  "Folders of {app}": "{app} 的文件夹",
+  "also used by other apps": "也被其他应用使用",
+  "not read": "未读取"
 }

@@ -1122,7 +1122,7 @@ export default {
           </div>
 
           <p class="mt-3 one-line">
-            <span class="one-line atrio-app-name">
+            <span class="one-line atrio-app-name" translate="no">
               {{ title }}
             </span>
           </p>

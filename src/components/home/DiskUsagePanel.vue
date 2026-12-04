@@ -302,18 +302,40 @@ export default {
 									<b-icon :icon="expanded[`apps:${disk.mount}`] ? 'chevron-up' : 'chevron-down'" pack="mdi" size="is-16" />{{ $t('Each app ({count})', { count: disk.apps.length }) }}
 								</button>
 								<ul v-if="expanded[`apps:${disk.mount}`]" class="atrio-space-list">
-									<li v-for="app in disk.apps" :key="app.app">
-										<img v-if="icon(app.app)" :src="icon(app.app)" alt="" class="atrio-space-app-icon" @error="grid[app.app].icon = ''">
-										<b-icon v-else icon="application-outline" pack="mdi" size="is-16" />
-										<span class="atrio-space-label">
-											{{ title(app.app) }}
-											<small>
-												<template v-if="app.logs > 0">{{ $t('logs {size}', { size: size(app.logs) }) }}</template>
-												<template v-if="app.shared">{{ app.logs > 0 ? ' · ' : '' }}{{ $t('shares a folder with other apps') }}</template>
-											</small>
-										</span>
-										<span class="atrio-space-value">{{ size(app.bytes + app.logs) }}</span>
-									</li>
+									<template v-for="app in disk.apps" :key="app.app">
+										<li>
+											<img v-if="icon(app.app)" :src="icon(app.app)" alt="" class="atrio-space-app-icon" @error="grid[app.app].icon = ''">
+											<b-icon v-else icon="application-outline" pack="mdi" size="is-16" />
+											<span class="atrio-space-label" translate="no">
+												{{ title(app.app) }}
+												<small translate="yes">
+													<template v-if="app.logs > 0">{{ $t('logs {size}', { size: size(app.logs) }) }}</template>
+													<template v-if="app.shared">{{ app.logs > 0 ? ' · ' : '' }}{{ $t('shares a folder with other apps') }}</template>
+												</small>
+											</span>
+											<span class="atrio-space-value">{{ size(app.bytes + app.logs) }}</span>
+											<!-- Its folders on this disk, with their paths: what the total is made of -->
+											<button
+												v-if="app.folders.length" :aria-expanded="!!expanded[`app:${disk.mount}:${app.app}`]"
+												:aria-label="$t('Folders of {app}', { app: title(app.app) })" :title="$t('Folders of {app}', { app: title(app.app) })"
+												class="atrio-space-open" type="button" @click="toggle(`app:${disk.mount}:${app.app}`)"
+											>
+												<b-icon :icon="expanded[`app:${disk.mount}:${app.app}`] ? 'chevron-up' : 'chevron-down'" pack="mdi" size="is-16" />
+											</button>
+										</li>
+										<template v-if="expanded[`app:${disk.mount}:${app.app}`]">
+											<li v-for="folder in app.folders" :key="folder.path" class="is-inner">
+												<span :title="folder.path" class="atrio-space-label atrio-space-path" translate="no">
+													{{ folder.path }}
+													<small v-if="folder.shared" translate="yes">{{ $t('also used by other apps') }}</small>
+												</span>
+												<span class="atrio-space-value">{{ folder.bytes >= 0 ? size(folder.bytes) : $t('not read') }}</span>
+												<button v-if="canBrowse(folder.path)" :aria-label="$t('Open in Files')" :title="$t('Open in Files')" class="atrio-space-open" type="button" @click="browse(folder.path)">
+													<b-icon icon="folder-open-outline" pack="mdi" size="is-16" />
+												</button>
+											</li>
+										</template>
+									</template>
 								</ul>
 							</template>
 
@@ -325,14 +347,14 @@ export default {
 									<template v-for="folder in disk.folders" :key="folder.path">
 										<li>
 											<b-icon icon="folder-outline" pack="mdi" size="is-16" />
-											<span :title="folder.path" class="atrio-space-label atrio-space-path">{{ folder.path }}</span>
+											<span :title="folder.path" class="atrio-space-label atrio-space-path" translate="no">{{ folder.path }}</span>
 											<span class="atrio-space-value">{{ size(folder.bytes) }}</span>
 											<button v-if="canBrowse(folder.path)" :aria-label="$t('Open in Files')" :title="$t('Open in Files')" class="atrio-space-open" type="button" @click="browse(folder.path)">
 												<b-icon icon="folder-open-outline" pack="mdi" size="is-16" />
 											</button>
 										</li>
 										<li v-for="inner in folder.inside" :key="inner.path" class="is-inner">
-											<span :title="inner.path" class="atrio-space-label atrio-space-path">{{ inner.path.slice(folder.path.length + 1) }}</span>
+											<span :title="inner.path" class="atrio-space-label atrio-space-path" translate="no">{{ inner.path.slice(folder.path.length + 1) }}</span>
 											<span class="atrio-space-value">{{ size(inner.bytes) }}</span>
 											<button v-if="canBrowse(inner.path)" :aria-label="$t('Open in Files')" :title="$t('Open in Files')" class="atrio-space-open" type="button" @click="browse(inner.path)">
 												<b-icon icon="folder-open-outline" pack="mdi" size="is-16" />

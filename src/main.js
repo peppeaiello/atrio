@@ -1,9 +1,10 @@
 import 'intersection-observer'
-import { configureCompat, createApp } from 'vue'
+import { configureCompat, createApp, watch } from 'vue'
 import App from '@/App.vue'
 import router from '@/router'
 import store from '@/store'
 import i18n from '@/plugins/i18n'
+import { pageLang } from '@/plugins/pageLang'
 import api from '@/service/api.js'
 import openAPI from '@/service/index.js'
 import Buefy from 'buefy'
@@ -69,6 +70,10 @@ const app = createApp(App)
 app.use(router)
 app.use(store)
 app.use(i18n)
+// The page says its language, so Chrome does not translate a page that is already in the reader's one
+watch(() => i18n.global.locale, (locale) => {
+	document.documentElement.lang = pageLang(locale, i18n.global.availableLocales)
+}, { immediate: true })
 app.use(Buefy)
 // Buefy 3 is written for Vue 3: run its components without the Vue 2 compat behaviours
 for (const [name, component] of Object.entries(app._context.components)) {

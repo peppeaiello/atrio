@@ -344,7 +344,7 @@ export default {
 												<img v-if="row.icon" :src="row.icon" alt="" class="atrio-center-app-icon" @error="$event.target.src = $asset('@/assets/img/app/default.svg')">
 												<b-icon v-else :icon="row.missing ? 'folder-alert-outline' : 'folder-outline'" pack="mdi" size="is-20" />
 												<span class="atrio-folders-name">
-													<strong>{{ row.name }}</strong>
+													<strong translate="no">{{ row.name }}</strong>
 													<small v-if="row.path" class="is-mono">{{ row.path }}</small>
 													<small>
 														<span :class="['atrio-center-state', `is-${row.state}`]">{{ stateText(row) }}</span>

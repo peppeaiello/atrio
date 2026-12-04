@@ -1304,7 +1304,7 @@ export default {
       <!-- Modal-Card Header Start -->
       <header :class="{ 'setting-compose-panel': currentSlide == 1 && isCasa }" class="modal-card-head _b-line">
         <div class="is-flex-grow-1">
-          <h3 class="setting_title is-5">
+          <h3 class="setting_title is-5" translate="no">
             {{ panelTitle }}
           </h3>
         </div>

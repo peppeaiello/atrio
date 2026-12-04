@@ -335,7 +335,7 @@ export default {
 								<li v-for="item in job.items" :key="item.app" :class="`is-${item.state}`">
 									<b-icon :icon="itemIcon(item)" pack="mdi" size="is-20" />
 									<span class="atrio-folders-name">
-										<strong>{{ title(item.app) }}</strong>
+										<strong translate="no">{{ title(item.app) }}</strong>
 										<small>{{ itemText(item) }}</small>
 										<small v-if="item.message" class="atrio-backups-damaged">{{ $t(item.message) }}</small>
 										<small v-for="folder in item.kept || []" :key="folder" class="atrio-backups-offline">{{ $t('Its folder already here was kept as {folder}', { folder }) }}</small>
@@ -390,7 +390,7 @@ export default {
 											<input :checked="chosen.includes(app.app)" :disabled="busy || !canRestore(app)" type="checkbox" @change="toggle(app)">
 											<img :src="icon(app.app)" alt="" class="atrio-center-app-icon" @error="$event.target.src = $asset('@/assets/img/app/default.svg')">
 											<span class="atrio-folders-name">
-												<strong>{{ title(app.app) }}</strong>
+												<strong translate="no">{{ title(app.app) }}</strong>
 												<small>{{ [$t('Backup of {time}', { time: when(app.time) }), renderSize(app.size), app.count > 1 ? $t('{count} backups', { count: app.count }) : ''].filter(Boolean).join(' · ') }}</small>
 												<small v-if="app.installed" class="atrio-backups-offline">{{ $t('Installed here: ticked, it is replaced by its backup') }}</small>
 												<small v-if="keyText(app)" class="atrio-backups-damaged">{{ keyText(app) }}</small>

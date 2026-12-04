@@ -1520,5 +1520,8 @@
   "restic is missing on the server and could not be downloaded": "restic manca sul server e non è stato possibile scaricarlo",
   "The backup store was busy: it is checked again next time": "L'archivio dei backup era occupato: verrà controllato la prossima volta",
   "The backup store has damaged data": "L'archivio dei backup contiene dati danneggiati",
-  "The backup is missing from the backup store": "Il backup manca dall'archivio dei backup"
+  "The backup is missing from the backup store": "Il backup manca dall'archivio dei backup",
+  "Folders of {app}": "Cartelle di {app}",
+  "also used by other apps": "usata anche da altre app",
+  "not read": "non letta"
 }

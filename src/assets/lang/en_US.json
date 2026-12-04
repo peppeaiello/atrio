@@ -1520,5 +1520,8 @@
   "restic is missing on the server and could not be downloaded": "restic is missing on the server and could not be downloaded",
   "The backup store was busy: it is checked again next time": "The backup store was busy: it is checked again next time",
   "The backup store has damaged data": "The backup store has damaged data",
-  "The backup is missing from the backup store": "The backup is missing from the backup store"
+  "The backup is missing from the backup store": "The backup is missing from the backup store",
+  "Folders of {app}": "Folders of {app}",
+  "also used by other apps": "also used by other apps",
+  "not read": "not read"
 }

@@ -16,6 +16,13 @@ What changes in each Atrio release. The section for a version is also the text o
   unusual processor), folder backups stay full archives as before.
 - The full archives made before stay listed and restore as they did; the schedule's keep count removes them in
   time. App backups do not change.
+- **What fills the disk** shows the folders of each app: the arrow next to an app lists the folders it uses on that
+  disk, with their size and a way to open them in Files, so a large total says where it is.
+
+**Fixed**
+
+- Chrome no longer translates Atrio on its own into the language it is already in: the page now says its language,
+  and app names and folder paths are never translated (one reader saw "essere" in place of an app's name).
 
 ## 0.1.38 — 2026-12-05
 
