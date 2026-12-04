@@ -32,6 +32,10 @@ its respective owners.
 
 - **Calm glass dashboard** with a greeting, live CPU, memory, storage and network widgets, and status you can read
   without relying on colour.
+- **Server app** next to Files: the hardware, the system updates, the backups, the folder backups and the activity
+  on one window, each with a green, yellow or red dot, and the way to its full panel. Its tile says how many things
+  ask for a look.
+- **Settings as an app**: one window with categories, a sidebar on wide screens and a list then a page on phones.
 - **App Store** with search first, categories and authors as chips, a clear installed state, and install progress
   right in the app grid.
 - **A panel for every app**: open, restart, stop, update; overview, logs, terminal, settings and backups as tabs.
@@ -39,7 +43,8 @@ its respective owners.
   checked as you type.
 - **Backups for each app**: its settings and the folders you choose, to another disk, a USB drive, a network folder
   or a cloud drive connected in Files, by hand or automatically every day or week. Going back takes one click, and
-  an update saves a backup first. Backups are encrypted and signed with a key that stays on the server.
+  an update saves a backup first. Backups are encrypted and signed with a key that stays on the server; the settings
+  show it on request, with how to open a backup without Atrio.
 - **Folder backups** with the same schedules and keep counts, restored as a copy or in place.
 - **Backup center**: every app and folder on one page, whether a schedule protects it, its last backup and the space
   used. Once a week the backups are read and decrypted to check them, with an alert if one is damaged.
@@ -147,13 +152,17 @@ Atrio has brought their services up to date.
 
 ## Moving to a new machine
 
-1. Before, on the old server: in Atrio's settings, **Settings file → Save** downloads one file with the dashboard,
+1. Before, on the old server: in Atrio's settings, **Settings file and backup key → Save** downloads one file with the dashboard,
    push alerts, backup folder and automatic backups, and the backup key, encrypted with a password you choose. Keep it
    off the server, with its password. Your app backups should be on another disk, a network folder or a cloud drive.
 2. On the new machine, install CasaOS, then Atrio with the command above.
-3. In Atrio's settings, **Settings file → Load** that file. Connect the disk, network folder or cloud drive with the
+3. In Atrio's settings, **Settings file and backup key → Load** that file. Connect the disk, network folder or cloud drive with the
    backups in Files, and choose it again as the backup folder if its path changed.
-4. Install each app again from the App Store, then in its **Backup** tab pick the backup to restore.
+4. Install each app again from the App Store, then in its **Backup** tab pick the backup to restore, or use
+   **Restore all apps** in the backup center to put them all back at once.
+
+Without Atrio, a backup opens with openssl and the backup key: **Settings file and backup key → Open a backup
+without Atrio** shows the command.
 
 ## Uninstall
 

@@ -1351,5 +1351,20 @@
   "Errors": "错误",
   "Backups": "备份",
   "Nothing here": "这里没有内容",
-  "The activity could not be read": "无法读取活动记录"
+  "The activity could not be read": "无法读取活动记录",
+  "Asked by: {packages}": "由以下软件包需要：{packages}",
+  "NUT is installed but its server (upsd) does not answer.": "NUT 已安装，但其服务（upsd）没有响应。",
+  "NUT is installed but no UPS is set up in it.": "NUT 已安装，但其中没有设置任何 UPS。",
+  "Needed to finish installing updates": "完成更新安装所需",
+  "No UPS watched: NUT (Network UPS Tools) is not installed. When NUT watches a UPS, its battery and power cuts show here.": "没有监控 UPS：未安装 NUT（Network UPS Tools）。当 NUT 监控 UPS 时，其电池和停电情况会显示在这里。",
+  "Not needed": "不需要",
+  "Nothing to install": "没有需要安装的内容",
+  "Package lists": "软件包列表",
+  "Runtime": "续航时间",
+  "Security updates install on their own": "安全更新会自动安装",
+  "System restart": "系统重启",
+  "UPS": "UPS",
+  "Updates are shown on Debian, Ubuntu and other systems that use apt. This one does not.": "更新仅在 Debian、Ubuntu 等使用 apt 的系统上显示。此系统不使用 apt。",
+  "waiting for {n} days": "已等待 {n} 天",
+  "waiting since yesterday": "自昨天起等待"
 }
