@@ -77,11 +77,15 @@ its respective owners.
   </tr>
   <tr>
     <td align="center"><img alt="The Backup tab of an app with automatic backups and saved backups" src="docs/screenshots/backup.jpg" height="420"></td>
-    <td align="center"><img alt="Push notification settings with ntfy, the alerts to send and quiet hours" src="docs/screenshots/alerts.jpg" height="420"></td>
+    <td align="center"><img alt="Push notification settings with ntfy and the alerts to send" src="docs/screenshots/alerts.jpg" height="420"></td>
   </tr>
   <tr>
     <td align="center"><img alt="History charts, apps and disk health in the hardware panel" src="docs/screenshots/history.jpg" height="420"></td>
     <td align="center"><img alt="Network detail with the traffic of each app over 24 hours" src="docs/screenshots/network.jpg" height="420"></td>
+  </tr>
+  <tr>
+    <td><img alt="The Server app: hardware, system updates, backups, folder backups and activity, each with a dot" src="docs/screenshots/server.jpg"></td>
+    <td><img alt="The settings window on the Backup category: backup folder, backup panels and the settings file" src="docs/screenshots/settings.jpg"></td>
   </tr>
   <tr>
     <td><img alt="The App Store" src="docs/screenshots/app-store.jpg"></td>
