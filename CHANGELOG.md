@@ -2,7 +2,7 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
-## Unreleased
+## 0.1.37 — 2026-12-04
 
 **New**
 
