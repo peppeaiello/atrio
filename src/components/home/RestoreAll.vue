@@ -11,8 +11,10 @@ import { ice_i18n } from '@/mixins/base/common-i18n'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
 import { backupRun, backupsInstalled, escapeHtml, loadRestoreAll, loadRestoreList, loadStatus, restoreAllApps, scanRestoreList } from '@/plugins/appBackup'
 import { appLabel, canRestore, defaultChoice, jobSince, KEY_REASONS, progressOf, restoreFields, sortApps, stillChosen, summaryOf } from '@/plugins/restoreAll'
+import InstallCommand from '@/components/InstallCommand.vue'
+import PanelBack from '@/components/PanelBack.vue'
+import { takeReturn } from '@/plugins/panelReturn'
 
-const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const POLL_MS = 2000
 const STEPS = {
 	preparing: 'Getting ready…',
@@ -31,9 +33,10 @@ const STEPS = {
 export default {
 	name: 'RestoreAll',
 	compatConfig: { MODE: 3 },
-	components: { BackupFolderPicker },
+	components: { PanelBack, InstallCommand, BackupFolderPicker },
 	data() {
 		return {
+			backTo: null,
 			open: false,
 			installed: null,
 			list: null,
@@ -50,7 +53,6 @@ export default {
 			// The start time of the restore shown before a new one was asked for (see jobSince)
 			before: '',
 			run: backupRun,
-			install: INSTALL,
 		}
 	},
 	computed: {
@@ -101,6 +103,9 @@ export default {
 		renderSize,
 		canRestore,
 		async show() {
+			// Opened from another window: the way back to it (plugins/panelReturn.js)
+			const way = takeReturn()
+			if (!this.open || way) this.backTo = way
 			if (!this.open) {
 				this.returnFocus = document.activeElement
 				this.open = true
@@ -269,9 +274,6 @@ export default {
 			this.close()
 			this.$EventBus.$emit('atrio:open-activity')
 		},
-		copyInstall() {
-			copyText(this, this.install)
-		},
 	},
 }
 </script>
@@ -282,6 +284,7 @@ export default {
 			<div v-if="open" class="atrio-sheet-backdrop" @click.self="close">
 				<aside ref="sheet" :aria-label="$t('Restore all apps')" aria-modal="true" class="atrio-sheet atrio-folders atrio-backups atrio-restore-all" role="dialog" tabindex="-1">
 					<header class="atrio-sheet-head">
+						<PanelBack :to="backTo" @back="close" />
 						<span class="atrio-folders-icon"><b-icon icon="backup-restore" pack="mdi" /></span>
 						<div class="atrio-sheet-title">
 							<h2>{{ $t('Restore all apps') }}</h2>
@@ -296,10 +299,7 @@ export default {
 
 					<template v-else-if="!installed">
 						<p>{{ $t('Backups need a small service on the server. Run this once on the machine with CasaOS, then reload the page:') }}</p>
-						<div class="atrio-backups-install">
-							<code>{{ install }}</code>
-							<button class="atrio-button is-small" type="button" @click="copyInstall">{{ $t('Copy') }}</button>
-						</div>
+						<InstallCommand />
 					</template>
 
 					<template v-else>

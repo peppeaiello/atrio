@@ -1500,5 +1500,10 @@
   "In that folder, run this command, with the name of the backup in place of BACKUP:": "In that folder, run this command, with the name of the backup in place of BACKUP:",
   "The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.": "The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.",
   "Every backup opens only with this server's backup key: keep a copy somewhere else.": "Every backup opens only with this server's backup key: keep a copy somewhere else.",
-  "Settings file and backup key": "Settings file and backup key"
+  "Settings file and backup key": "Settings file and backup key",
+  "Back to {name}": "Back to {name}",
+  "Errors": "Errors",
+  "Backups": "Backups",
+  "Nothing here": "Nothing here",
+  "The activity could not be read": "The activity could not be read"
 }

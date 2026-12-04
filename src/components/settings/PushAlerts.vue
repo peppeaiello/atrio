@@ -4,12 +4,12 @@
 // warnings to ntfy, Gotify or Apprise. "Send a test" goes through the server, like the real alerts.
 import { copyText } from '@/plugins/copyText'
 import { ice_i18n } from '@/mixins/base/common-i18n'
+import InstallCommand from '@/components/InstallCommand.vue'
 
 const STATE = '/var/lib/casaos/atrio'
 const CONF = `${STATE}/alerts.conf`
 const STATUS = `${STATE}/alerts-status.json`
 const TEST = `${STATE}/alerts-test`
-const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 
 const DEFAULTS = {
 	ENABLED: '0',
@@ -44,6 +44,7 @@ function randomTopic() {
 export default {
 	name: 'PushAlerts',
 	compatConfig: { MODE: 3 },
+	components: { InstallCommand },
 	data() {
 		return {
 			conf: { ...DEFAULTS },
@@ -54,7 +55,6 @@ export default {
 			testing: false,
 			testResult: null,
 			saved: false,
-			install: INSTALL,
 			services: [{ id: 'ntfy', name: 'ntfy' }, { id: 'gotify', name: 'Gotify' }, { id: 'apprise', name: 'Apprise' }],
 			// Installed apps, for the ones without alerts: { name, title }
 			apps: [],
@@ -268,9 +268,6 @@ export default {
 			}
 			this.pollTimer = setTimeout(poll, 1500)
 		},
-		copyInstall() {
-			copyText(this, this.install)
-		},
 	},
 }
 </script>
@@ -279,10 +276,10 @@ export default {
 	<section class="atrio-settings-section atrio-push">
 		<h3>{{ $t('Push notifications') }}</h3>
 
-		<p v-if="installed === false" class="atrio-push-note">
+		<div v-if="installed === false" class="atrio-push-note">
 			{{ $t('The alert service is not installed on this server yet. Run the install command again on the server to add it:') }}
-			<button class="atrio-push-code" type="button" :title="$t('Copy')" @click="copyInstall">{{ install }}</button>
-		</p>
+			<InstallCommand />
+		</div>
 
 		<template v-else-if="installed">
 			<div class="atrio-setting-row">
@@ -537,22 +534,6 @@ export default {
 	.atrio-push-note {
 		padding: 0.25rem 0.5rem 0.5rem;
 		font-size: 0.8125rem;
-	}
-
-	.atrio-push-code {
-		display: block;
-		width: 100%;
-		margin-top: 0.5rem;
-		padding: 0.5rem 0.75rem;
-		border: 0;
-		border-radius: 0.5rem;
-		background: rgba(0, 0, 0, 0.35);
-		color: var(--atrio-text);
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		font-size: 0.75rem;
-		text-align: left;
-		word-break: break-all;
-		cursor: copy;
 	}
 
 	.atrio-push-error {

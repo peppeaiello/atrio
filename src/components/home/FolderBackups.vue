@@ -8,8 +8,10 @@ import { renderSize } from '@/mixins/file_utils'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
 import { addFolder, backupFolder, backupRun, backupsInstalled, checkVerdict, deleteFolderBackup, escapeHtml, forgetBackupFolder, loadChecks, loadFolderIndex, removeFolder, restoreFolder, saveDestination, saveFolderPlan, scanFolders, verifyFolderBackups } from '@/plugins/appBackup'
+import InstallCommand from '@/components/InstallCommand.vue'
+import PanelBack from '@/components/PanelBack.vue'
+import { takeReturn } from '@/plugins/panelReturn'
 
-const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const STEPS = {
 	scanning: 'Measuring the folders…',
 	preparing: 'Getting ready…',
@@ -27,9 +29,10 @@ const NO_PLAN = { every: 'off', time: '03:00', day: 1, keep: 7 }
 export default {
 	name: 'FolderBackups',
 	compatConfig: { MODE: 3 },
-	components: { BackupFolderPicker },
+	components: { PanelBack, InstallCommand, BackupFolderPicker },
 	data() {
 		return {
+			backTo: null,
 			open: false,
 			installed: null,
 			index: null,
@@ -49,7 +52,6 @@ export default {
 			// A folder from Files waiting for the list, while another backup runs
 			pending: '',
 			run: backupRun,
-			install: INSTALL,
 		}
 	},
 	watch: {
@@ -99,6 +101,9 @@ export default {
 	methods: {
 		renderSize,
 		async show(path) {
+			// Opened from another window: the way back to it (plugins/panelReturn.js)
+			const way = takeReturn()
+			if (!this.open || way) this.backTo = way
 			if (!this.open) {
 				this.returnFocus = document.activeElement
 				this.open = true
@@ -322,9 +327,6 @@ export default {
 		reason(backup) {
 			return { scheduled: this.$t('Automatic') }[backup.reason] || ''
 		},
-		copyInstall() {
-			copyText(this, this.install)
-		},
 	},
 }
 </script>
@@ -335,6 +337,7 @@ export default {
 			<div v-if="open" class="atrio-sheet-backdrop" @click.self="close">
 				<aside ref="sheet" :aria-label="$t('Folder backups')" aria-modal="true" class="atrio-sheet atrio-folders atrio-backups" role="dialog" tabindex="-1">
 					<header class="atrio-sheet-head">
+						<PanelBack :to="backTo" @back="close" />
 						<span class="atrio-folders-icon"><b-icon icon="folder-sync-outline" pack="mdi" /></span>
 						<div class="atrio-sheet-title">
 							<h2>{{ $t('Folder backups') }}</h2>
@@ -349,10 +352,7 @@ export default {
 
 					<template v-else-if="!installed">
 						<p>{{ $t('Backups need a small service on the server. Run this once on the machine with CasaOS, then reload the page:') }}</p>
-						<div class="atrio-backups-install">
-							<code>{{ install }}</code>
-							<button class="atrio-button is-small" type="button" @click="copyInstall">{{ $t('Copy') }}</button>
-						</div>
+						<InstallCommand />
 					</template>
 
 					<template v-else>

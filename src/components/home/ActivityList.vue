@@ -1,9 +1,11 @@
 <script>
 // What happened on the server: installs, updates, backups, restores and the rest, newest first.
 // The services on the server write activity.log (see scripts/). The Activity tab of the
-// notification centre, opened with `$EventBus.$emit('atrio:open-activity')`.
+// notification centre, opened with `$EventBus.$emit('atrio:open-activity')`. An entry about something that
+// is still there opens it: the list emits `open` with the panel's event, and the notification centre opens it.
 import api from '@/service/api.js'
 import { ice_i18n } from '@/mixins/base/common-i18n'
+import { ACTIVITY_FILTERS, activityTarget, isMissingFile, matchesFilter } from '@/plugins/activity'
 
 const LOG = '/var/lib/casaos/atrio/activity.log'
 const PAGE = 100
@@ -52,19 +54,29 @@ export const ACTIONS = {
 export default {
 	name: 'ActivityList',
 	compatConfig: { MODE: 3 },
+	emits: ['open'],
 	data() {
 		return {
 			loading: false,
 			events: null,
+			// The log is there but could not be read (no answer, logged out): not the same as nothing yet
+			failed: false,
 			titles: {},
+			// The apps installed now, by name, as `atrio:open-app` takes them
+			apps: {},
+			filter: 'all',
+			filters: ACTIVITY_FILTERS,
 			shown: PAGE,
 		}
 	},
 	computed: {
+		filtered() {
+			return (this.events || []).filter((event) => matchesFilter(event, this.filter))
+		},
 		// Newest first, by day
 		days() {
 			const days = []
-			for (const event of (this.events || []).slice(0, this.shown)) {
+			for (const event of this.filtered.slice(0, this.shown)) {
 				const day = this.dayOf(event.time)
 				if (days[days.length - 1]?.day !== day) days.push({ day, events: [] })
 				days[days.length - 1].events.push(event)
@@ -78,12 +90,19 @@ export default {
 	methods: {
 		async load() {
 			this.loading = true
+			this.failed = false
 			try {
 				const [text, grid] = await Promise.all([
-					api.file.getContent(LOG).then((res) => (res.data.success === 200 ? String(res.data.data ?? '') : ''), () => ''),
+					// No such file: nothing happened yet. Any other error leaves `text` null
+					api.file.getContent(LOG).then((res) => (res.data.success === 200 ? String(res.data.data ?? '') : ''), (e) => (isMissingFile(e) ? '' : null)),
 					this.$openAPI.appGrid.getAppGrid().then((res) => res.data.data || [], () => []),
 				])
 				this.titles = Object.fromEntries(grid.map((item) => [item.name, typeof item.title === 'object' ? ice_i18n(item.title) : item.title || item.name]))
+				this.apps = Object.fromEntries(grid.filter((item) => item.app_type === 'v2app').map((item) => [item.name, { ...item, icon: item.icon || this.$asset('@/assets/img/app/default.svg') }]))
+				if (text === null) {
+					this.failed = true
+					return
+				}
 				this.events = text.split('\n').filter(Boolean).map((line) => {
 					const [time, action, result, app, detail] = line.split('\t')
 					return { time, action, result, app, detail: detail || '' }
@@ -92,6 +111,13 @@ export default {
 			finally {
 				this.loading = false
 			}
+		},
+		target(event) {
+			return activityTarget(event, this.apps)
+		},
+		setFilter(key) {
+			this.filter = key
+			this.shown = PAGE
 		},
 		dayOf(time) {
 			const date = new Date(time)
@@ -228,23 +254,35 @@ export default {
 	<div class="atrio-activity">
 		<p class="atrio-activity-sub">{{ $t('What happened on this server: installs, updates, backups and restores, also while Atrio was closed.') }}</p>
 		<p v-if="loading && !events" class="atrio-config-empty">{{ $t('Loading…') }}</p>
+		<div v-else-if="failed && !events" class="atrio-notifications-empty" role="alert">
+			<b-icon icon="alert-circle-outline" pack="mdi" size="is-large" />
+			<p>{{ $t('The activity could not be read') }}</p>
+			<button class="atrio-button is-small" type="button" @click="load">{{ $t('Retry') }}</button>
+		</div>
 		<div v-else-if="!events?.length" class="atrio-notifications-empty">
 			<b-icon icon="history" pack="mdi" size="is-large" />
 			<p>{{ $t('Nothing yet') }}</p>
 			<small>{{ $t('Installs, updates, backups and restores appear here as they happen.') }}</small>
 		</div>
 		<template v-else>
+			<div :aria-label="$t('Show')" class="atrio-activity-filters" role="group">
+				<button v-for="[key, label] in filters" :key="key" :aria-pressed="filter === key" :class="{ 'is-active': filter === key }" class="atrio-activity-filter" type="button" @click="setFilter(key)">{{ $t(label) }}</button>
+			</div>
+			<p v-if="!filtered.length" class="atrio-config-empty">{{ $t('Nothing here') }}</p>
 			<section v-for="group in days" :key="group.day" class="atrio-activity-day">
 				<h3>{{ group.day }}</h3>
 				<ul class="atrio-activity-list">
 					<li v-for="(event, index) in group.events" :key="`${event.time}-${index}`" :class="{ 'is-error': event.result === 'error' }">
-						<b-icon :icon="icon(event)" pack="mdi" size="is-20" />
-						<span class="atrio-activity-text">{{ text(event) }}</span>
-						<time :datetime="event.time">{{ hour(event.time) }}</time>
+						<component :is="target(event) ? 'button' : 'div'" :title="target(event) ? $t('Open') : null" :type="target(event) ? 'button' : null" class="atrio-activity-row" @click="target(event) && $emit('open', target(event))">
+							<b-icon :icon="icon(event)" pack="mdi" size="is-20" />
+							<span class="atrio-activity-text">{{ text(event) }}</span>
+							<time :datetime="event.time">{{ hour(event.time) }}</time>
+							<b-icon v-if="target(event)" class="atrio-activity-go" icon="chevron-right" pack="mdi" size="is-16" />
+						</component>
 					</li>
 				</ul>
 			</section>
-			<button v-if="events.length > shown" class="atrio-button is-small" type="button" @click="shown += 100">{{ $t('Show older') }}</button>
+			<button v-if="filtered.length > shown" class="atrio-button is-small" type="button" @click="shown += 100">{{ $t('Show older') }}</button>
 		</template>
 	</div>
 </template>
@@ -275,22 +313,46 @@ export default {
 	list-style: none;
 
 	li {
+		border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+		font-size: 0.875rem;
+
+		&.is-error .atrio-activity-row > .icon:first-child {
+			color: #fca5a5;
+		}
+	}
+
+	.atrio-activity-row {
 		display: flex;
 		gap: 0.75rem;
 		align-items: flex-start;
-		padding: 0.5rem 0;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-		font-size: 0.875rem;
+		width: 100%;
+		padding: 0.5rem 0.25rem;
+		border: 0;
+		border-radius: 0.5rem;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		text-align: left;
 
 		> .icon {
 			flex: none;
 			margin-top: 0.0625rem;
 			color: var(--atrio-text-soft);
 		}
+	}
 
-		&.is-error > .icon {
-			color: #fca5a5;
+	button.atrio-activity-row {
+		cursor: pointer;
+
+		&:hover,
+		&:focus-visible {
+			background: rgba(255, 255, 255, 0.06);
 		}
+	}
+
+	.atrio-activity-go {
+		margin-left: -0.25rem;
+		color: var(--atrio-text-muted) !important;
 	}
 
 	time {
@@ -299,6 +361,28 @@ export default {
 		color: var(--atrio-text-muted);
 		font-size: 0.75rem;
 		font-variant-numeric: tabular-nums;
+	}
+}
+
+.atrio-activity-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.375rem;
+}
+
+.atrio-activity-filter {
+	padding: 0.25rem 0.75rem;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--atrio-text-soft);
+	font-size: 0.8125rem;
+	cursor: pointer;
+
+	&.is-active {
+		border-color: transparent;
+		background: rgba(255, 255, 255, 0.16);
+		color: var(--atrio-text);
 	}
 }
 

@@ -4,11 +4,13 @@
 // In Settings → Settings file, next to the file that carries it to a new machine.
 import { backupKey } from '@/plugins/appBackup'
 import { copyText } from '@/plugins/copyText'
+import InstallCommand from '@/components/InstallCommand.vue'
 import { OPEN_COMMAND } from '@/plugins/backupKey'
 
 export default {
 	name: 'BackupKey',
 	compatConfig: { MODE: 3 },
+	components: { InstallCommand },
 	data() {
 		return {
 			key: '',
@@ -35,9 +37,6 @@ export default {
 		},
 		copyKey() {
 			copyText(this, this.key, 'Key copied')
-		},
-		copyCommand() {
-			copyText(this, this.command)
 		},
 	},
 }
@@ -74,10 +73,7 @@ export default {
 					<li>{{ $t('Put the key, on one line, in a file named backup.key next to the backup.') }}</li>
 					<li>{{ $t('In that folder, run this command, with the name of the backup in place of BACKUP:') }}</li>
 				</ol>
-				<div class="atrio-backups-install">
-					<code>{{ command }}</code>
-					<button class="atrio-button is-small" type="button" @click="copyCommand">{{ $t('Copy') }}</button>
-				</div>
+				<InstallCommand :command="command" />
 				<p>{{ $t('The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.') }}</p>
 			</div>
 		</template>

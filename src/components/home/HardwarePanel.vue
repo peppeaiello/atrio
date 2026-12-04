@@ -11,6 +11,8 @@ import { startDiskTest } from '@/plugins/appBackup'
 import { copyText } from '@/plugins/copyText'
 import { osUpdatesLevel, parseOsUpdates, UPDATE_COMMAND } from '@/plugins/osUpdates'
 import { NUT_HOME, parseUps, runtimeParts, upsLevel, upsTitle, UPSMON_DOCS } from '@/plugins/ups'
+import PanelBack from '@/components/PanelBack.vue'
+import { takeReturn } from '@/plugins/panelReturn'
 
 const POLL_MS = 3000
 // The history's one hue, checked for contrast on the panel's dark surface (dataviz validator)
@@ -60,9 +62,10 @@ function storedUnit() {
 export default {
 	name: 'HardwarePanel',
 	compatConfig: { MODE: 3 },
-	components: { HistoryStrips },
+	components: { PanelBack, HistoryStrips },
 	data() {
 		return {
+			backTo: null,
 			open: false,
 			loading: false,
 			info: null,
@@ -150,6 +153,9 @@ export default {
 		renderSize,
 		// `section`: 'disks' scrolls to the disks once they are there, 'updates' to the system updates
 		async show(section) {
+			// Opened from another window: the way back to it (plugins/panelReturn.js)
+			const way = takeReturn()
+			if (!this.open || way) this.backTo = way
 			this.scrollToDisks = section === 'disks'
 			this.scrollToUpdates = section === 'updates'
 			if (this.open) {
@@ -449,6 +455,7 @@ export default {
 			<div v-if="open" class="atrio-sheet-backdrop" @click.self="close">
 				<aside ref="sheet" :aria-label="$t('Hardware')" aria-modal="true" class="atrio-sheet atrio-hardware" role="dialog" tabindex="-1">
 					<header class="atrio-sheet-head">
+						<PanelBack :to="backTo" @back="close" />
 						<span class="atrio-hardware-icon">
 							<b-icon icon="chip" pack="mdi" />
 						</span>

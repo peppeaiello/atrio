@@ -8,8 +8,10 @@ import { renderSize } from '@/mixins/file_utils'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { ice_i18n } from '@/mixins/base/common-i18n'
 import { backupRun, backupsInstalled, loadFolderIndex, loadOverview, loadStatus, scanOverview } from '@/plugins/appBackup'
+import InstallCommand from '@/components/InstallCommand.vue'
+import PanelBack from '@/components/PanelBack.vue'
+import { openWithReturn, takeReturn } from '@/plugins/panelReturn'
 
-const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const POLL_MS = 3000
 const STEPS = {
 	scanning: 'Measuring the folders…',
@@ -33,8 +35,10 @@ const STATE_ORDER = { failed: 0, never: 1, hand: 2, protected: 3 }
 export default {
 	name: 'BackupCenter',
 	compatConfig: { MODE: 3 },
+	components: { PanelBack, InstallCommand },
 	data() {
 		return {
+			backTo: null,
 			open: false,
 			installed: null,
 			overview: null,
@@ -44,7 +48,6 @@ export default {
 			status: null,
 			error: '',
 			run: backupRun,
-			install: INSTALL,
 		}
 	},
 	computed: {
@@ -134,6 +137,9 @@ export default {
 	methods: {
 		renderSize,
 		async show() {
+			// Opened from another window: the way back to it (plugins/panelReturn.js)
+			const way = takeReturn()
+			if (!this.open || way) this.backTo = way
 			if (!this.open) {
 				this.returnFocus = document.activeElement
 				this.open = true
@@ -244,20 +250,17 @@ export default {
 		// Opens the panel that already exists for it
 		go(row) {
 			this.close()
-			if (row.key.startsWith('app:')) this.$EventBus.$emit('atrio:open-app', row.target, 'backup')
-			else this.$EventBus.$emit('atrio:open-folder-backups', row.target || undefined)
+			if (row.key.startsWith('app:')) openWithReturn(this.$EventBus, ['atrio:open-app', row.target, 'backup'], ['atrio:open-backup-center'], 'Backup center', this.backTo)
+			else openWithReturn(this.$EventBus, ['atrio:open-folder-backups', row.target || undefined], ['atrio:open-backup-center'], 'Backup center', this.backTo)
 		},
 		openRestoreAll() {
 			this.close()
-			this.$EventBus.$emit('atrio:open-restore-all')
+			openWithReturn(this.$EventBus, ['atrio:open-restore-all'], ['atrio:open-backup-center'], 'Backup center', this.backTo)
 		},
 		// The key that opens every backup, in Settings next to the settings file
 		openKey() {
 			this.close()
 			this.$EventBus.$emit('atrio:open-settings', 'file')
-		},
-		copyInstall() {
-			copyText(this, this.install)
 		},
 	},
 }
@@ -269,6 +272,7 @@ export default {
 			<div v-if="open" class="atrio-sheet-backdrop" @click.self="close">
 				<aside ref="sheet" :aria-label="$t('Backup center')" aria-modal="true" class="atrio-sheet atrio-folders atrio-backups atrio-center" role="dialog" tabindex="-1">
 					<header class="atrio-sheet-head">
+						<PanelBack :to="backTo" @back="close" />
 						<span class="atrio-folders-icon"><b-icon icon="shield-check-outline" pack="mdi" /></span>
 						<div class="atrio-sheet-title">
 							<h2>{{ $t('Backup center') }}</h2>
@@ -283,10 +287,7 @@ export default {
 
 					<template v-else-if="!installed">
 						<p>{{ $t('Backups need a small service on the server. Run this once on the machine with CasaOS, then reload the page:') }}</p>
-						<div class="atrio-backups-install">
-							<code>{{ install }}</code>
-							<button class="atrio-button is-small" type="button" @click="copyInstall">{{ $t('Copy') }}</button>
-						</div>
+						<InstallCommand />
 					</template>
 
 					<template v-else>

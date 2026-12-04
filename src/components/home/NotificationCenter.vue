@@ -6,6 +6,8 @@ import { CURRENT, INSTALL_COMMAND, checkLatest, release, repair, repairServer, u
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { clearNotifications, hasNotification, markAllRead, notifications, notify, removeNotification } from '@/plugins/notifications'
 import ActivityList from '@/components/home/ActivityList.vue'
+import PanelBack from '@/components/PanelBack.vue'
+import { openWithReturn, takeReturn } from '@/plugins/panelReturn'
 
 const DISK_FULL = 90
 const DISK_OK = 85
@@ -25,9 +27,10 @@ function appTitle(properties) {
 export default {
 	name: 'NotificationCenter',
 	compatConfig: { MODE: 3 },
-	components: { ActivityList },
+	components: { PanelBack, ActivityList },
 	data() {
 		return {
+			backTo: null,
 			open: false,
 			// notifications: what to look at now, kept in this browser; activity: the server's history
 			tab: 'notifications',
@@ -169,6 +172,11 @@ export default {
 			this.tab = 'activity'
 			this.show()
 		},
+		// An entry of Activity opens what it is about, with a way back here
+		openFromActivity(open) {
+			this.close()
+			openWithReturn(this.$EventBus, open, ['atrio:open-activity'], 'Activity')
+		},
 		selectTab(tab) {
 			this.tab = tab
 		},
@@ -181,6 +189,9 @@ export default {
 			this.$nextTick(() => this.$refs.tablist?.querySelector(`[data-tab="${next}"]`)?.focus())
 		},
 		show() {
+			// Opened from another window: the way back to it (plugins/panelReturn.js)
+			const way = takeReturn()
+			if (!this.open || way) this.backTo = way
 			if (this.open) return
 			this.returnFocus = document.activeElement
 			this.fresh = this.items.filter((item) => !item.read).map((item) => item.id)
@@ -227,6 +238,7 @@ export default {
 			<div v-if="open" class="atrio-sheet-backdrop" @click.self="close">
 				<aside ref="sheet" :aria-label="$t('Notifications')" aria-modal="true" class="atrio-sheet atrio-settings atrio-notifications" role="dialog" tabindex="-1">
 					<header class="atrio-sheet-head">
+						<PanelBack :to="backTo" @back="close" />
 						<span class="atrio-settings-icon"><b-icon icon="bell-outline" pack="mdi" /></span>
 						<div class="atrio-sheet-title">
 							<h2>{{ $t('Notifications') }}</h2>
@@ -247,7 +259,7 @@ export default {
 					</div>
 
 					<div v-if="tab === 'activity'" id="atrio-tabpanel-activity" aria-labelledby="atrio-tab-activity" role="tabpanel">
-						<ActivityList />
+						<ActivityList @open="openFromActivity" />
 					</div>
 
 					<div v-else id="atrio-tabpanel-notifications" aria-labelledby="atrio-tab-notifications" role="tabpanel">

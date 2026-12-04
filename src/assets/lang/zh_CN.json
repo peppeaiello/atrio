@@ -1346,5 +1346,10 @@
   "In that folder, run this command, with the name of the backup in place of BACKUP:": "在该文件夹中运行此命令，用备份名称替换 BACKUP：",
   "The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.": "文件会恢复到 restored 文件夹中，保留完整路径。Atrio 0.1.15 之前的备份未加密：只用 tar 即可打开。",
   "Every backup opens only with this server's backup key: keep a copy somewhere else.": "每个备份只能用此服务器的备份密钥打开：请在别处保存一份副本。",
-  "Settings file and backup key": "设置文件和备份密钥"
+  "Settings file and backup key": "设置文件和备份密钥",
+  "Back to {name}": "返回{name}",
+  "Errors": "错误",
+  "Backups": "备份",
+  "Nothing here": "这里没有内容",
+  "The activity could not be read": "无法读取活动记录"
 }

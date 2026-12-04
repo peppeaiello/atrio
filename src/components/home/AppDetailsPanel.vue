@@ -12,6 +12,8 @@ import AppBackups from '@/components/home/AppBackups.vue'
 import HistoryStrips from '@/components/home/HistoryStrips.vue'
 import { escapeHtml, updateApp } from '@/plugins/appBackup'
 import { loadAppHistory } from '@/plugins/history'
+import PanelBack from '@/components/PanelBack.vue'
+import { takeReturn } from '@/plugins/panelReturn'
 
 const POLL_MS = 3000
 const HISTORY = 40
@@ -41,10 +43,11 @@ function memoryBytes(item) {
 export default {
 	name: 'AppDetailsPanel',
 	compatConfig: { MODE: 3 },
-	components: { AppBackups, HistoryStrips, Sparkline, TerminalCard },
+	components: { PanelBack, AppBackups, HistoryStrips, Sparkline, TerminalCard },
 	mixins: [mixin, business_ShowNewAppTag, business_OpenThirdApp],
 	data() {
 		return {
+			backTo: null,
 			app: null,
 			status: '',
 			containers: [],
@@ -180,6 +183,9 @@ export default {
 	methods: {
 		// `tab`: one of TABS to open on, like 'backup' from the backup center
 		show(app, tab) {
+			// Opened from another window: the way back to it (plugins/panelReturn.js)
+			const way = takeReturn()
+			if (!this.open || way) this.backTo = way
 			if (!this.open) this.returnFocus = document.activeElement
 			this.app = app
 			this.tab = TABS.includes(tab) && tab !== 'terminal' ? tab : 'overview'
@@ -347,6 +353,7 @@ export default {
 			<div v-if="open" class="atrio-sheet-backdrop" @click.self="close">
 				<aside ref="sheet" :aria-label="title" aria-modal="true" class="atrio-sheet" role="dialog" tabindex="-1">
 					<header class="atrio-sheet-head">
+						<PanelBack :to="backTo" @back="close" />
 						<img :src="app.icon || fallbackIcon" alt="" class="atrio-sheet-icon" @error="$event.target.src = fallbackIcon">
 						<div class="atrio-sheet-title">
 							<h2>{{ title }}</h2>

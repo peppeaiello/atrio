@@ -1,6 +1,7 @@
 // Reads what the Server app shows (plugins/serverHub.js) from the files the services on the server write.
 // Every file may be missing (an older service, or one not installed): its card then only says what it is.
 import api from '@/service/api.js'
+import { isMissingFile } from '@/plugins/activity'
 import { backupsInstalled, loadFolderIndex, loadOverview } from '@/plugins/appBackup'
 import { parseOsUpdates } from '@/plugins/osUpdates'
 import { parseUps } from '@/plugins/ups'
@@ -15,6 +16,17 @@ async function read(path) {
 	}
 	catch (e) {
 		return null
+	}
+}
+
+// activity.log: '' when there is none yet, null when it could not be read
+async function readActivity() {
+	try {
+		const res = await api.file.getContent(`${STATE}/activity.log`)
+		return res.data.success === 200 ? String(res.data.data ?? '') : ''
+	}
+	catch (e) {
+		return isMissingFile(e) ? '' : null
 	}
 }
 
@@ -33,7 +45,7 @@ function parse(text) {
  */
 export async function loadHub() {
 	const [disks, updates, ups, activity, overview, folders, installed] = await Promise.all([
-		read(`${STATE}/disks.json`), read(`${STATE}/os-updates.json`), read(`${STATE}/ups.json`), read(`${STATE}/activity.log`),
+		read(`${STATE}/disks.json`), read(`${STATE}/os-updates.json`), read(`${STATE}/ups.json`), readActivity(),
 		loadOverview(), loadFolderIndex(), backupsInstalled(),
 	])
 	const diskList = parse(disks)?.disks

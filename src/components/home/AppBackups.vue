@@ -6,8 +6,8 @@ import { renderSize } from '@/mixins/file_utils'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
 import { backupApp, backupKey, backupRun, backupsInstalled, checkVerdict, deleteBackup, escapeHtml, forgetFolder, loadChecks, loadIndex, restoreApp, saveDestination, saveSchedule, scanApp, verifyBackups } from '@/plugins/appBackup'
 import { keptFolders } from '@/plugins/restoreAll'
+import InstallCommand from '@/components/InstallCommand.vue'
 
-const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const STEPS = {
 	scanning: 'Measuring the folders…',
 	preparing: 'Getting ready…',
@@ -30,7 +30,7 @@ const NO_PLAN = { every: 'off', time: '03:00', day: 1, keep: 7 }
 export default {
 	name: 'AppBackups',
 	compatConfig: { MODE: 3 },
-	components: { BackupFolderPicker },
+	components: { InstallCommand, BackupFolderPicker },
 	props: {
 		app: { type: String, required: true },
 		title: { type: String, default: '' },
@@ -46,7 +46,6 @@ export default {
 			error: '',
 			key: '',
 			picking: false,
-			install: INSTALL,
 			run: backupRun,
 			plan: { ...NO_PLAN },
 		}
@@ -266,9 +265,6 @@ export default {
 		copyKey() {
 			copyText(this, this.key, 'Key copied')
 		},
-		copyInstall() {
-			copyText(this, this.install)
-		},
 	},
 }
 </script>
@@ -279,10 +275,7 @@ export default {
 
 		<template v-else-if="!installed">
 			<p>{{ $t('Backups need a small service on the server. Run this once on the machine with CasaOS, then reload the page:') }}</p>
-			<div class="atrio-backups-install">
-				<code>{{ install }}</code>
-				<button class="atrio-button is-small" type="button" @click="copyInstall">{{ $t('Copy') }}</button>
-			</div>
+			<InstallCommand />
 		</template>
 
 		<template v-else>
@@ -313,10 +306,7 @@ export default {
 			<h4>{{ $t('Automatic backups') }}</h4>
 			<template v-if="index && !index.scheduler">
 				<p class="atrio-backups-note">{{ $t('Automatic backups need the latest version of the service on the server. Run the install command once more, then reload the page:') }}</p>
-				<div class="atrio-backups-install">
-					<code>{{ install }}</code>
-					<button class="atrio-button is-small" type="button" @click="copyInstall">{{ $t('Copy') }}</button>
-				</div>
+				<InstallCommand />
 			</template>
 			<template v-else-if="index">
 				<div class="atrio-backups-plan">
@@ -573,21 +563,4 @@ export default {
 	}
 }
 
-.atrio-backups-install {
-	display: flex;
-	gap: 0.5rem;
-	align-items: center;
-	margin-top: 0.75rem;
-
-	code {
-		flex: 1;
-		min-width: 0;
-		padding: 0.5rem;
-		border-radius: 0.5rem;
-		background: rgba(0, 0, 0, 0.3);
-		color: inherit;
-		font-size: 0.75rem;
-		word-break: break-all;
-	}
-}
 </style>

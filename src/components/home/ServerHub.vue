@@ -8,12 +8,13 @@ import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { copyText } from '@/plugins/copyText'
 import { ice_i18n } from '@/mixins/base/common-i18n'
 import { backupRun } from '@/plugins/appBackup'
-import { INSTALL_COMMAND } from '@/plugins/atrioRelease'
 import { loadHub } from '@/plugins/serverHubLoad'
+import { openWithReturn } from '@/plugins/panelReturn'
 import { backupLevel, backupState, byBackupState, folderRows } from '@/plugins/serverHub'
 import { upsLevel, upsTitle } from '@/plugins/ups'
 import ActivityList, { ACTIONS } from '@/components/home/ActivityList.vue'
 import HardwarePanel from '@/components/home/HardwarePanel.vue'
+import InstallCommand from '@/components/InstallCommand.vue'
 
 const PAGES = [
 	{ id: 'overview', icon: 'view-grid-outline', title: 'Overview' },
@@ -57,6 +58,7 @@ function storedUnit() {
 export default {
 	name: 'ServerHub',
 	compatConfig: { MODE: 3 },
+	components: { InstallCommand },
 	data() {
 		return {
 			open: false,
@@ -71,7 +73,6 @@ export default {
 			allPackages: false,
 			allActivity: false,
 			run: backupRun,
-			install: INSTALL_COMMAND,
 		}
 	},
 	computed: {
@@ -255,16 +256,14 @@ export default {
 			const date = new Date(time)
 			return Number.isNaN(date.getTime()) ? time : date.toLocaleString(this.$i18n.locale?.replace('_', '-'), { dateStyle: 'medium', timeStyle: 'short' })
 		},
+		// The panels opened from here have a way back to this page (plugins/panelReturn.js)
 		openPanel(page) {
 			this.close(false)
-			this.$EventBus.$emit(...page.open)
+			openWithReturn(this.$EventBus, page.open, ['atrio:open-server', this.page || page.id], 'Server')
 		},
 		goMore(item) {
 			this.close(false)
-			this.$EventBus.$emit(item.event)
-		},
-		copyInstall() {
-			copyText(this, this.install)
+			openWithReturn(this.$EventBus, [item.event], ['atrio:open-server', this.page || 'overview'], 'Server')
 		},
 		// --- Hardware ---
 		diskNote(disk) {
@@ -483,10 +482,7 @@ export default {
 								<template v-if="current.id === 'backups' || current.id === 'folders'">
 									<section v-if="!raw.installed" class="atrio-settings-section">
 										<p class="atrio-hub-empty">{{ $t('Backups need a small service on the server. Run this once on the machine with CasaOS, then reload the page:') }}</p>
-										<div class="atrio-backups-install atrio-hub-install">
-											<code>{{ install }}</code>
-											<button class="atrio-button is-small" type="button" @click="copyInstall">{{ $t('Copy') }}</button>
-										</div>
+										<InstallCommand class="atrio-hub-install" />
 									</section>
 									<template v-else>
 										<p v-if="!raw.connected" class="atrio-backups-error" role="alert">{{ $t('This folder is not connected right now: plug in the disk or reconnect the folder, or choose another one.') }}</p>
@@ -536,7 +532,8 @@ export default {
 										</span>
 									</div>
 									<button v-if="activityMore && !allActivity" class="atrio-hub-link" type="button" @click="allActivity = true">{{ $t('Show older') }}</button>
-									<template v-if="!activityRows.length">
+									<p v-if="raw.activity === null" class="atrio-backups-error" role="alert">{{ $t('The activity could not be read') }}</p>
+									<template v-else-if="!activityRows.length">
 										<p class="atrio-hub-empty">{{ $t('Nothing yet') }}</p>
 										<p class="atrio-hub-empty">{{ $t('Installs, updates, backups and restores appear here as they happen.') }}</p>
 									</template>

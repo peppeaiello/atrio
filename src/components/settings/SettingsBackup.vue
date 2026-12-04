@@ -3,14 +3,15 @@
 // in one file encrypted with a password. The work runs on the server, see plugins/appBackup.js.
 import { copyText } from '@/plugins/copyText'
 import { backupRun, backupsInstalled, escapeHtml, exportSettings, importSettings } from '@/plugins/appBackup'
+import InstallCommand from '@/components/InstallCommand.vue'
 
-const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const MAX_FILE = 4 * 1024 * 1024
 const OTHER_KEY = 'This server already has its own backup key'
 
 export default {
 	name: 'SettingsBackup',
 	compatConfig: { MODE: 3 },
+	components: { InstallCommand },
 	data() {
 		return {
 			installed: null,
@@ -20,7 +21,6 @@ export default {
 			file: null,
 			working: false,
 			error: '',
-			install: INSTALL,
 			run: backupRun,
 		}
 	},
@@ -116,9 +116,6 @@ export default {
 				this.working = false
 			}
 		},
-		copyInstall() {
-			copyText(this, this.install)
-		},
 	},
 }
 </script>
@@ -127,10 +124,10 @@ export default {
 	<section class="atrio-settings-section atrio-settings-file">
 		<h3>{{ $t('Settings file') }}</h3>
 
-		<p v-if="installed === false" class="atrio-settings-file-note">
+		<div v-if="installed === false" class="atrio-settings-file-note">
 			{{ $t('This needs the backup service on the server. Run the install command on the server to add it:') }}
-			<button class="atrio-settings-file-code" type="button" :title="$t('Copy')" @click="copyInstall">{{ install }}</button>
-		</p>
+			<InstallCommand />
+		</div>
 
 		<template v-else-if="installed">
 			<p class="atrio-settings-file-note">
@@ -194,22 +191,6 @@ export default {
 		color: var(--atrio-text-muted);
 		font-size: 0.75rem;
 		line-height: 1.4;
-	}
-
-	.atrio-settings-file-code {
-		display: block;
-		width: 100%;
-		margin-top: 0.5rem;
-		padding: 0.5rem 0.75rem;
-		border: 0;
-		border-radius: 0.5rem;
-		background: rgba(0, 0, 0, 0.35);
-		color: inherit;
-		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-		font-size: 0.75rem;
-		text-align: left;
-		word-break: break-all;
-		cursor: pointer;
 	}
 
 	.atrio-settings-file-form {

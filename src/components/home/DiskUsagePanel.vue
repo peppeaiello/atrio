@@ -10,6 +10,8 @@ import { renderSize } from '@/mixins/file_utils'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { backupRun, backupsInstalled, escapeHtml, lastUnusedImages, loadDiskUsage, pruneBuildCache, removeImages, scanDiskUsage, trimAppLogs } from '@/plugins/appBackup'
 import { cleanup, groupByDisk, isOld, isScanning, networkFolders, nextFollow, share, START_POLLS } from '@/plugins/diskUsage'
+import PanelBack from '@/components/PanelBack.vue'
+import { takeReturn } from '@/plugins/panelReturn'
 
 // How often the result is read again while the server reads the disks
 const POLL_MS = 3000
@@ -19,9 +21,10 @@ const BROWSABLE = /^\/(DATA|media|mnt)(\/|$)/
 export default {
 	name: 'DiskUsagePanel',
 	compatConfig: { MODE: 3 },
+	components: { PanelBack },
 	inject: { homeShowFiles: { default: null } },
 	data() {
-		return { open: false, installed: null, usage: null, scanning: false, working: '', error: '', grid: {}, expanded: {}, run: backupRun }
+		return { backTo: null, open: false, installed: null, usage: null, scanning: false, working: '', error: '', grid: {}, expanded: {}, run: backupRun }
 	},
 	computed: {
 		disks() {
@@ -66,6 +69,9 @@ export default {
 		},
 		share,
 		async show() {
+			// Opened from another window: the way back to it (plugins/panelReturn.js)
+			const way = takeReturn()
+			if (!this.open || way) this.backTo = way
 			if (!this.open) {
 				this.returnFocus = document.activeElement
 				this.open = true
@@ -241,6 +247,7 @@ export default {
 			<div v-if="open" class="atrio-sheet-backdrop" @click.self="close">
 				<aside ref="sheet" :aria-label="$t('What fills the disk')" aria-modal="true" class="atrio-sheet atrio-space" role="dialog" tabindex="-1">
 					<header class="atrio-sheet-head">
+						<PanelBack :to="backTo" @back="close" />
 						<span class="atrio-space-icon"><b-icon icon="chart-donut" pack="mdi" /></span>
 						<div class="atrio-sheet-title">
 							<h2>{{ $t('What fills the disk') }}</h2>

@@ -7,6 +7,8 @@ import { renderSize } from '@/mixins/file_utils'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { backupsInstalled, measureNetwork } from '@/plugins/appBackup'
 import { loadDayTraffic } from '@/plugins/history'
+import PanelBack from '@/components/PanelBack.vue'
+import { takeReturn } from '@/plugins/panelReturn'
 
 const REFRESH_MS = 6000
 // After a failed measure (the server busy, say), a longer wait before the next one
@@ -34,8 +36,9 @@ const SERVICES = {
 export default {
 	name: 'NetworkPanel',
 	compatConfig: { MODE: 3 },
+	components: { PanelBack },
 	data() {
-		return { open: false, mode: 'now', tab: 'apps', now: null, day: null, grid: {}, error: '', measuring: false, showQuiet: false }
+		return { backTo: null, open: false, mode: 'now', tab: 'apps', now: null, day: null, grid: {}, error: '', measuring: false, showQuiet: false }
 	},
 	computed: {
 		data() {
@@ -96,6 +99,9 @@ export default {
 	methods: {
 		renderSize,
 		async show() {
+			// Opened from another window: the way back to it (plugins/panelReturn.js)
+			const way = takeReturn()
+			if (!this.open || way) this.backTo = way
 			if (this.open) return
 			this.returnFocus = document.activeElement
 			this.open = true
@@ -182,6 +188,7 @@ export default {
 			<div v-if="open" class="atrio-sheet-backdrop" @click.self="close">
 				<aside ref="sheet" :aria-label="$t('Network detail')" aria-modal="true" class="atrio-sheet atrio-network" role="dialog" tabindex="-1">
 					<header class="atrio-sheet-head">
+						<PanelBack :to="backTo" @back="close" />
 						<span class="atrio-network-icon"><b-icon icon="swap-vertical" pack="mdi" /></span>
 						<div class="atrio-sheet-title">
 							<h2>{{ $t('Network detail') }}</h2>
