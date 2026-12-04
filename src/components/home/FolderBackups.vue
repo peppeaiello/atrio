@@ -518,7 +518,7 @@ export default {
 								v-if="picking === 'dest'" :busy="busy" :note="$t('Atrio creates a folder called atrio-backups in here.')"
 								:start="connected && !isDefaultDest ? index.dest : '/DATA'" @cancel="picking = ''" @pick="setDest"
 							/>
-							<p v-if="index.remote" class="atrio-backups-note">{{ $t('Network folder or cloud drive: each backup is made on this server first and sent afterwards, so it needs the same space free here for a while.') }}</p>
+							<p v-if="index.remote" class="atrio-backups-note">{{ index.incremental === false ? $t('Network folder or cloud drive: each backup is made on this server first and sent afterwards, so it needs the same space free here for a while.') : $t('Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while.') }}</p>
 							<p v-if="connected" class="atrio-backups-note">{{ $t('Free space: {size}', { size: renderSize(index.free) }) }}</p>
 						</template>
 					</template>

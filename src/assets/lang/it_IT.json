@@ -1523,5 +1523,6 @@
   "The backup is missing from the backup store": "Il backup manca dall'archivio dei backup",
   "Folders of {app}": "Cartelle di {app}",
   "also used by other apps": "usata anche da altre app",
-  "not read": "non letta"
+  "not read": "non letta",
+  "Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while.": "Cartella di rete o archivio cloud: i backup delle cartelle vengono scritti direttamente lì. I backup delle app vengono fatti prima su questo server e inviati dopo, quindi per un po' serve lo stesso spazio libero anche qui."
 }

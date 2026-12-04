@@ -1388,5 +1388,6 @@
   "The backup is missing from the backup store": "备份存储中缺少此备份",
   "Folders of {app}": "{app} 的文件夹",
   "also used by other apps": "也被其他应用使用",
-  "not read": "未读取"
+  "not read": "未读取",
+  "Network folder or cloud drive: folder backups are written there directly. App backups are made on this server first and sent afterwards, so they need the same space free here for a while.": "网络文件夹或云盘:文件夹备份会直接写入那里。应用备份会先在这台服务器上生成,之后再发送过去,所以这里暂时也需要同样大小的可用空间。"
 }
