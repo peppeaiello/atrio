@@ -27,6 +27,10 @@ const STEPS = {
 	waiting: 'Waiting for an automatic backup to finish…',
 	pulling: 'Downloading the new version…',
 	recreating: 'Starting the new version…',
+	verifying: 'Checking the backups…',
+	fetching: 'Downloading restic, the backup program…',
+	removing: 'Deleting the backup…',
+	cleaning: 'Freeing the space of old backups…',
 }
 // What a job is called; the others (looking around the server) are not jobs
 const JOBS = { backup: 'Backup', 'folder-backup': 'Backup', restore: 'Restore', 'folder-restore': 'Restore', 'update-app': 'Update', 'restore-all': 'Restore all apps' }

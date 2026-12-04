@@ -8,5 +8,10 @@ Copyright IceWhale Technology, licensed under the Apache License 2.0.
 Changes from the original are recorded in the git history of this
 repository, starting after commit 400a22c.
 
+Folder backups use restic (https://restic.net), Copyright Alexander
+Neumann and the restic authors, licensed under the BSD 2-Clause License.
+Atrio does not include it: the service downloads the official release on
+the server.
+
 CasaOS and the CasaOS logo are trademarks of their respective owners.
 Atrio is not affiliated with or endorsed by IceWhale Technology.

@@ -1373,5 +1373,17 @@
   "What fills the disk": "磁盘被什么占满",
   "Updates of the operating system and whether a restart is needed": "操作系统的更新，以及是否需要重启",
   "System updates": "系统更新",
-  "What takes the space on each disk, and what can be cleaned up safely": "每个磁盘上占用空间的内容，以及可以安全清理的内容"
+  "What takes the space on each disk, and what can be cleaned up safely": "每个磁盘上占用空间的内容，以及可以安全清理的内容",
+  "Downloading restic, the backup program…": "正在下载备份程序 restic…",
+  "Deleting the backup…": "正在删除备份…",
+  "Freeing the space of old backups…": "正在释放旧备份占用的空间…",
+  "{size} new": "新增 {size}",
+  "Full archive, {size}": "完整归档,{size}",
+  "At the server's time. The first backup holds the whole folder, the next ones only what changed, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.": "按服务器时间。第一次备份包含整个文件夹,之后只保存变化的部分,最旧的自动备份会被删除。如果服务器在那时关机,会在重新开机后进行备份。",
+  "Folder backups that save only what changed are in a folder named restic-… inside @folders. They open with restic (restic.net), on Linux, Mac or Windows: put backup.key in @folders, and run this command there, with the path of the folder in place of FOLDER. \"snapshots\" in place of \"restore…\" lists every backup.": "只保存变化部分的文件夹备份位于 @folders 中名为 restic-… 的文件夹里。可以在 Linux、Mac 或 Windows 上用 restic(restic.net)打开:把 backup.key 放到 @folders 中,在那里运行这条命令,并把 FOLDER 换成该文件夹的路径。把 \"restore…\" 换成 \"snapshots\" 可以列出所有备份。",
+  "This backup needs restic, which could not be downloaded: check the server's internet connection": "此备份需要 restic,但无法下载:请检查服务器的网络连接",
+  "restic is missing on the server and could not be downloaded": "服务器上没有 restic,且无法下载",
+  "The backup store was busy: it is checked again next time": "备份存储正忙:下次会再检查",
+  "The backup store has damaged data": "备份存储中有损坏的数据",
+  "The backup is missing from the backup store": "备份存储中缺少此备份"
 }

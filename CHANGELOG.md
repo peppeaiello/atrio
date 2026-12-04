@@ -2,6 +2,21 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**New**
+
+- **Folder backups save only what changed.** They are now made with [restic](https://restic.net): the first backup
+  holds the whole folder, the next ones only the new and changed files, so they take seconds instead of minutes and
+  a week of daily backups takes little more space than one. On 10.7 GB of photos, the first backup took 43 seconds
+  instead of 333, and the next ones about one second. They are encrypted with the same backup key, checked every
+  week (a quarter of the data each time), and open without Atrio with restic and the key: Settings → Backup → Open
+  a backup without Atrio has the command. Atrio downloads restic 0.20.0 from its official release the first time,
+  checked against a hash written in the service, as it does for Docker Compose. Where it cannot (no internet, an
+  unusual processor), folder backups stay full archives as before.
+- The full archives made before stay listed and restore as they did; the schedule's keep count removes them in
+  time. App backups do not change.
+
 ## 0.1.38 — 2026-12-05
 
 A release of fixes only, out of the weekly rhythm because of the first one.

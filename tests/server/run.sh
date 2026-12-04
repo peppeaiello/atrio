@@ -7,7 +7,7 @@ for tool in python3 openssl gpg gpgv flock tar; do
 	command -v "$tool" >/dev/null || { echo "Missing $tool, needed by the tests" >&2; exit 1; }
 done
 files=("$@")
-[ "${#files[@]}" -gt 0 ] || files=(backup schedule folders overview updates autoupdate majorupdate images compose settings updater repair alerts health disks selftest quiet history network tailscale verify osupdates ups restoreall diskusage oldassets)
+[ "${#files[@]}" -gt 0 ] || files=(backup schedule folders restic overview updates autoupdate majorupdate images compose settings updater repair alerts health disks selftest quiet history network tailscale verify osupdates ups restoreall diskusage oldassets)
 failed=0
 for name in "${files[@]}"; do
 	bash "./$name.sh" || failed=1

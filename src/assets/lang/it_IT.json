@@ -1508,5 +1508,17 @@
   "Nothing here": "Niente qui",
   "The activity could not be read": "Non è stato possibile leggere l'attività",
   "For the backups of apps and of folders alike. It can also be changed in their panels.": "Per i backup delle app e delle cartelle. Si può cambiare anche nei loro pannelli.",
-  "On a new machine, every app back with its settings and its data": "Su una macchina nuova, tutte le app di nuovo al loro posto con impostazioni e dati"
+  "On a new machine, every app back with its settings and its data": "Su una macchina nuova, tutte le app di nuovo al loro posto con impostazioni e dati",
+  "Downloading restic, the backup program…": "Download di restic, il programma dei backup…",
+  "Deleting the backup…": "Eliminazione del backup…",
+  "Freeing the space of old backups…": "Libero lo spazio dei backup vecchi…",
+  "{size} new": "{size} nuovi",
+  "Full archive, {size}": "Archivio completo, {size}",
+  "At the server's time. The first backup holds the whole folder, the next ones only what changed, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.": "All'ora del server. Il primo backup contiene tutta la cartella, i successivi solo ciò che è cambiato, e quelli automatici più vecchi vengono eliminati. Un server spento a quell'ora fa il backup appena si riaccende.",
+  "Folder backups that save only what changed are in a folder named restic-… inside @folders. They open with restic (restic.net), on Linux, Mac or Windows: put backup.key in @folders, and run this command there, with the path of the folder in place of FOLDER. \"snapshots\" in place of \"restore…\" lists every backup.": "I backup delle cartelle che salvano solo ciò che è cambiato stanno in una cartella chiamata restic-… dentro @folders. Si aprono con restic (restic.net), su Linux, Mac o Windows: metti backup.key in @folders ed esegui lì questo comando, con il percorso della cartella al posto di FOLDER. Con \"snapshots\" al posto di \"restore…\" vedi l'elenco di tutti i backup.",
+  "This backup needs restic, which could not be downloaded: check the server's internet connection": "Questo backup richiede restic, che non è stato possibile scaricare: controlla la connessione a internet del server",
+  "restic is missing on the server and could not be downloaded": "restic manca sul server e non è stato possibile scaricarlo",
+  "The backup store was busy: it is checked again next time": "L'archivio dei backup era occupato: verrà controllato la prossima volta",
+  "The backup store has damaged data": "L'archivio dei backup contiene dati danneggiati",
+  "The backup is missing from the backup store": "Il backup manca dall'archivio dei backup"
 }

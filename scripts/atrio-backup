@@ -550,6 +550,123 @@ compose() {
 	env "${vars[@]}" "${COMPOSE[@]}" -p "$APP" --project-directory "$APPS/$APP" -f "$APPS/$APP/docker-compose.yml" "$@"
 }
 
+# --- restic -----------------------------------------------------------------------------------
+
+# Folder backups are snapshots of restic (https://restic.net) when it can be had: after the first one,
+# only what changed is read and stored, and they open without Atrio with restic and the backup key.
+# Atrio uses its own copy of the official release, downloaded once into COMPOSE_DIR and checked against
+# the SHA-256 of the release file written here, like Docker Compose. Without it (no internet, another
+# processor, no bunzip2) a folder backup is a full archive, as before; both kinds are listed and restored.
+# The store is one per backup folder and backup key: "<backup folder>/@folders/restic-<8 hex of the
+# key's SHA-256>", so a key loaded from a settings file never meets a store it cannot open.
+RESTIC_VERSION=0.20.0
+RESTIC_BIN="$COMPOSE_DIR/restic"
+RESTIC_URL="${ATRIO_RESTIC_URL:-https://github.com/restic/restic/releases/download/v$RESTIC_VERSION}"
+RESTIC_CACHE="${ATRIO_RESTIC_CACHE:-/var/cache/atrio/restic}"
+RESTIC_TMP=""
+
+restic_asset() {
+	local arch="${ATRIO_RESTIC_ARCH:-$(uname -m)}"
+	case "$arch" in
+		aarch64|arm64) [ -z "${ATRIO_RESTIC_ARCH:-}" ] && [ "$(getconf LONG_BIT 2>/dev/null)" = 32 ] && arch=armv7l ;;
+	esac
+	case "$arch" in
+		x86_64|amd64) echo "restic_${RESTIC_VERSION}_linux_amd64.bz2 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7" ;;
+		aarch64|arm64) echo "restic_${RESTIC_VERSION}_linux_arm64.bz2 1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef" ;;
+		armv7l|armv7|armv6l|armv6) echo "restic_${RESTIC_VERSION}_linux_arm.bz2 34fcedbb2493ade701e166af0cef5ea3d3f5aad1b0c268c7105e1ec511b7d7e1" ;;
+		i386|i686) echo "restic_${RESTIC_VERSION}_linux_386.bz2 a23e8de316f2aa8ab2fcface8128d56c2afd24682dafb213484f87d441a28634" ;;
+		*) return 1 ;;
+	esac
+}
+
+# The copy in place came from the release file expected here and was not changed since: RESTIC_BIN.sum
+# holds the SHA-256 of that release file, then the one of the program unpacked from it
+own_restic_ok() {
+	local asset sum release program
+	[ -f "$RESTIC_BIN" ] && [ ! -L "$RESTIC_BIN" ] && [ -x "$RESTIC_BIN" ] || return 1
+	read -r asset sum < <(restic_asset) || return 1
+	read -r release program < "$RESTIC_BIN.sum" 2>/dev/null || return 1
+	[ "$release" = "${ATRIO_RESTIC_SHA256:-$sum}" ] && [ "$(sha256sum < "$RESTIC_BIN" | cut -d' ' -f1)" = "$program" ]
+}
+
+# Downloads and unpacks the release under temporary names; only once its hash matches is it put in place
+fetch_restic() {
+	local asset sum got program
+	read -r asset sum < <(restic_asset) || return 1
+	sum="${ATRIO_RESTIC_SHA256:-$sum}"
+	command -v curl >/dev/null && command -v sha256sum >/dev/null && command -v bunzip2 >/dev/null || return 1
+	mkdir -p "$COMPOSE_DIR" 2>/dev/null && chmod 755 "$COMPOSE_DIR" || return 1
+	rm -f "$COMPOSE_DIR"/.restic.*
+	RESTIC_TMP=$(mktemp "$COMPOSE_DIR/.restic.XXXXXX" 2>/dev/null) || return 1
+	if ! curl -fsSL --proto '=https,file' --proto-redir '=https' --connect-timeout 15 --speed-limit 1024 --speed-time 60 \
+		--max-time 1800 -o "$RESTIC_TMP.bz2" "$RESTIC_URL/$asset" 2>/dev/null; then
+		rm -f "$RESTIC_TMP" "$RESTIC_TMP.bz2"
+		RESTIC_TMP=""
+		return 1
+	fi
+	got=$(sha256sum < "$RESTIC_TMP.bz2" | cut -d' ' -f1)
+	if [ "$got" != "$sum" ] || ! bunzip2 -c "$RESTIC_TMP.bz2" > "$RESTIC_TMP" 2>/dev/null; then
+		rm -f "$RESTIC_TMP" "$RESTIC_TMP.bz2"
+		RESTIC_TMP=""
+		return 1
+	fi
+	rm -f "$RESTIC_TMP.bz2"
+	program=$(sha256sum < "$RESTIC_TMP" | cut -d' ' -f1)
+	chmod 755 "$RESTIC_TMP" && printf '%s %s\n' "$sum" "$program" > "$RESTIC_BIN.sum.tmp" && mv -f "$RESTIC_TMP" "$RESTIC_BIN" \
+		&& mv -f "$RESTIC_BIN.sum.tmp" "$RESTIC_BIN.sum" || { rm -f "$RESTIC_TMP" "$RESTIC_BIN.sum.tmp"; RESTIC_TMP=""; return 1; }
+	RESTIC_TMP=""
+}
+
+# restic is there, or was just downloaded. A failed download is tried again a day later, not at every backup.
+restic_ready() {
+	own_restic_ok && return 0
+	[ -n "$(find "$STATE/restic-download-failed" -mmin -1440 2>/dev/null)" ] && return 1
+	[ "${1:-}" = quiet ] || write_status running fetching
+	if fetch_restic && own_restic_ok; then
+		rm -f "$STATE/restic-download-failed"
+		return 0
+	fi
+	touch "$STATE/restic-download-failed"
+	return 1
+}
+
+# With the check for new images, once a folder has been added: a backup then needs no download
+prefetch_restic() {
+	[ -n "$(find "$FOLDER_JOBS" -mindepth 1 -maxdepth 1 -type f 2>/dev/null | head -n 1)" ] || return 0
+	restic_ready quiet
+}
+
+# The store of this backup folder for this key: its name, then its path
+restic_store_name() {
+	printf 'restic-%s' "$(backup_key | sha256sum | cut -c1-8)"
+}
+
+# restic on the store $1 (a path), with the backup key as its password
+restic_in() {
+	local store="$1"
+	shift
+	mkdir -p "$RESTIC_CACHE" 2>/dev/null && chmod 700 "$RESTIC_CACHE" 2>/dev/null
+	# RESTIC_LIMIT: the longest it may take, for the checks
+	RESTIC_REPOSITORY="$store" RESTIC_PASSWORD_FILE="$KEY" RESTIC_CACHE_DIR="$RESTIC_CACHE" ${RESTIC_LIMIT:+timeout -k 10 "$RESTIC_LIMIT"} "$RESTIC_BIN" "$@"
+}
+
+# A restic pattern that matches only this path: its special characters escaped
+restic_literal() {
+	printf '%s' "$1" | sed 's/[][\\*?]/\\&/g'
+}
+
+# Forgets the snapshots $2… in the store $1 and frees their space. A backup stopped by force leaves a
+# lock behind: restic only removes the ones that are stale.
+restic_forget() {
+	local store="$1"
+	shift
+	[ "$#" -gt 0 ] || return 0
+	restic_in "$store" unlock -q >/dev/null 2>&1
+	restic_in "$store" forget -q "$@" >/dev/null 2>&1 || return 1
+	write_status running cleaning
+	restic_in "$store" prune -q >/dev/null 2>&1
+}
+
 # Every host folder the containers use; docker knows them for bind mounts and named volumes alike
 mounted_folders() {
 	local ids
@@ -580,6 +697,7 @@ on_exit() {
 	[ -n "$TMP_ARCHIVE" ] && rm -f "$TMP_ARCHIVE" "$TMP_ARCHIVE.info"
 	[ -n "$UPLOAD_TMP" ] && timeout 60 rm -f "$UPLOAD_TMP"
 	[ -n "$COMPOSE_TMP" ] && rm -f "$COMPOSE_TMP"
+	[ -n "$RESTIC_TMP" ] && rm -f "$RESTIC_TMP" "$RESTIC_TMP.bz2"
 	[ -n "$RESTORE_TMP" ] && rm -rf "$RESTORE_TMP"
 	rm -rf "$STAGE"
 	# A restore stopped while it puts the backup in place: the folders go back as they were
@@ -707,6 +825,12 @@ size_of() {
 
 cache_file() {
 	printf '%s/%s/%s' "$CACHE" "$APP" "$(printf '%s' "$1" | md5sum | cut -d' ' -f1)"
+}
+
+# The backup of this .info file is there: its archive, or a snapshot in a restic store (which the
+# checks and a restore look at; listing does not open the store)
+backup_present() {
+	[ -f "${1%.info}.tar.gz" ] || grep -q '^FORMAT=restic$' "$1" 2>/dev/null
 }
 
 # Whether this .info file has the name Atrio gives its backups
@@ -838,7 +962,7 @@ new_id() {
 	local base id n=1 dir="${1:-$DEST/$APP}"
 	base=$(date +%Y%m%d-%H%M%S)
 	id="$base"
-	while [ -e "$dir/$id.tar.gz" ]; do
+	while [ -e "$dir/$id.tar.gz" ] || [ -e "$dir/$id.info" ]; do
 		id="$base-$n"
 		n=$((n + 1))
 	done
@@ -1718,18 +1842,26 @@ folder_allowed() {
 
 # One line per backup of every folder in DEST: "job<tab>id<tab>folder<tab>the rest of its json"
 list_folder_backups() {
-	local dir dirs job info folder found
+	local dir dirs job info folder found size incremental
 	dirs=$(find_in "$DEST/$FOLDER_BUCKET" -xtype d) || return 1
 	while IFS= read -r dir; do
 		job=$(basename "$dir")
 		[[ "$job" =~ ^[a-f0-9]{12}$ ]] || continue
 		found=$(backups_newest_first "$DEST/$FOLDER_BUCKET/$job") || return 1
 		while IFS= read -r info; do
-			[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
+			[ -n "$info" ] && backup_present "$info" && listed_id "$info" || continue
 			folder=$(info_value "$info" FOLDER | tr -d '\000-\037')
-			printf '%s\t%s\t%s\t"time":"%s","reason":"%s","size":%s,"bytes":%s}\n' "$job" "$(basename "${info%.info}")" "$folder" \
-				"$(json "$(info_value "$info" TIME)")" "$(json "$(info_value "$info" REASON)")" "$(stat -c %s "${info%.info}.tar.gz")" \
-				"$(info_value "$info" BYTES | tr -cd '0-9' | grep . || echo 0)"
+			# A snapshot's size is what it added to the store: the rest is shared with the other ones
+			if [ "$(info_value "$info" FORMAT)" = restic ]; then
+				size=$(info_value "$info" ADDED | tr -cd '0-9' | grep . || echo 0)
+				incremental=true
+			else
+				size=$(stat -c %s "${info%.info}.tar.gz")
+				incremental=false
+			fi
+			printf '%s\t%s\t%s\t"time":"%s","reason":"%s","size":%s,"bytes":%s,"incremental":%s}\n' "$job" "$(basename "${info%.info}")" "$folder" \
+				"$(json "$(info_value "$info" TIME)")" "$(json "$(info_value "$info" REASON)")" "$size" \
+				"$(info_value "$info" BYTES | tr -cd '0-9' | grep . || echo 0)" "$incremental"
 		done <<< "$found"
 	done <<< "$dirs"
 }
@@ -1773,7 +1905,7 @@ folder_schedule_json() {
 
 # What the web UI shows: every folder chosen, and every folder that still has backups, with them
 write_folder_index() {
-	local out="$FOLDER_INDEX" list job path first=1 inner present size added connected=false remote=false free=0 line
+	local out="$FOLDER_INDEX" list job path first=1 inner present size added connected=false remote=false free=0 line incremental
 	DEST="$CONF_DEST"
 	DEST_MOUNT="$CONF_MOUNT"
 	if [ "${LISTED["$DEST"]:-}" != false ] && dest_connected; then
@@ -1784,8 +1916,11 @@ write_folder_index() {
 	list=$(mktemp) || return 1
 	all_folder_backups | LC_ALL=C sort -t $'\t' -k1,1 -k2,2r > "$list"
 	{
-		printf '{"dest":"%s","default_dest":"%s","connected":%s,"remote":%s,"free":%s,"folders":[' \
-			"$(json "$DEST")" "$(json "$DEFAULT_DEST")" "$connected" "$remote" "${free:-0}"
+		# Whether the next backups save only what changed: restic is there, or not known yet to be missing
+		incremental=true
+		own_restic_ok || [ -z "$(find "$STATE/restic-download-failed" -mmin -1440 2>/dev/null)" ] || incremental=false
+		printf '{"dest":"%s","default_dest":"%s","connected":%s,"remote":%s,"free":%s,"incremental":%s,"folders":[' \
+			"$(json "$DEST")" "$(json "$DEFAULT_DEST")" "$connected" "$remote" "${free:-0}" "$incremental"
 		while IFS= read -r job; do
 			[[ "$job" =~ ^[a-f0-9]{12}$ ]] || continue
 			added=false
@@ -1970,17 +2105,104 @@ make_folder_archive() {
 	fi
 }
 
+# Writes one backup of the folder as a restic snapshot, with a signed .info file next to the others
+# like an archive's: the snapshot it is, the store, and what it added. $1: reason, $2: the folder.
+# Nothing goes through the staging folder: restic writes small files one at a time, also on a share.
+make_folder_snapshot() {
+	local reason="$1" path="$2" dir="$DEST/$FOLDER_BUCKET/$JOB" total free id name store known out code snap added excludes=()
+	mkdir -p "$dir" || fail "Could not create the backup folder"
+	chmod 700 "$DEST" "$DEST/$FOLDER_BUCKET" "$dir" 2>/dev/null
+	backup_key >/dev/null || fail "Could not create the backup key"
+	total=$(folder_size "$path")
+	[ "$total" -ge 0 ] || total=0
+	name=$(restic_store_name)
+	store="$DEST/$FOLDER_BUCKET/$name"
+	if ! timeout 20 test -f "$store/config"; then
+		# The first snapshot holds the whole folder; the next ones only what changed
+		free=$(free_bytes "$DEST")
+		if [ "${free:-0}" -gt 0 ] && [ "$free" -le "$total" ]; then
+			fail "Not enough free space in the backup folder"
+		fi
+		write_status running preparing
+		restic_in "$store" init -q >/dev/null 2>&1 || fail "The backup could not be written: is there enough space?"
+		chmod 700 "$store" 2>/dev/null
+	fi
+	id=$(new_id "$dir")
+	# Backups never go into a backup: a backup folder inside this one is left out
+	while IFS=$'\t' read -r known _; do
+		[ -n "$known" ] && excludes+=("--exclude=$(restic_literal "$known")")
+	done < <(known_folders)
+
+	write_status running archiving
+	out=$(mktemp) || fail "Could not create a temporary file"
+	restic_in "$store" backup --json --host atrio --tag "atrio-job=$JOB" "${excludes[@]}" -- "$path" 2>/dev/null \
+		| grep '"message_type":"summary"' > "$out"
+	code=${PIPESTATUS[0]}
+	snap=$(sed -n 's/.*"snapshot_id":"\([0-9a-f]\{64\}\)".*/\1/p' "$out" | tail -n 1)
+	added=$(sed -n 's/.*"data_added_packed":\([0-9]*\).*/\1/p' "$out" | tail -n 1)
+	rm -f "${out:?}"
+	# 3: a file could not be read (it went away while reading); the folder is in use, and the rest is saved
+	{ [ "$code" -eq 0 ] || [ "$code" -eq 3 ]; } && [ -n "$snap" ] || fail "The backup could not be written: is there enough space?"
+
+	TMP_ARCHIVE="$dir/$id.info.tmp"
+	printf 'TIME=%s\nREASON=%s\nBYTES=%s\nKIND=folder\nFORMAT=restic\nSTORE=%s\nSNAPSHOT=%s\nADDED=%s\nFOLDER=%s\n' \
+		"$(date -Iseconds)" "$reason" "$total" "$name" "$snap" "${added:-0}" "$path" > "$TMP_ARCHIVE" \
+		|| fail "The backup could not be written: is there enough space?"
+	printf 'MAC=%s\n' "$(info_mac "$TMP_ARCHIVE")" >> "$TMP_ARCHIVE" || fail "The backup could not be written: is there enough space?"
+	chmod 600 "$TMP_ARCHIVE"
+	mv "$TMP_ARCHIVE" "$dir/$id.info" || fail "The backup could not be written: is there enough space?"
+	TMP_ARCHIVE=""
+	LAST_ID="$id"
+}
+
+# The store and snapshot of a restic .info file, checked: "store<tab>snapshot", or nothing
+snapshot_of() {
+	local store snap
+	store=$(info_value "$1" STORE)
+	snap=$(info_value "$1" SNAPSHOT)
+	[[ "$store" =~ ^restic-[0-9a-f]{8}$ ]] && [[ "$snap" =~ ^[0-9a-f]{64}$ ]] || return 1
+	printf '%s\t%s' "$store" "$snap"
+}
+
 # Automatic backups keep the number chosen with the schedule (all of them once it is turned off),
-# and those made by hand all
+# and those made by hand all. Snapshots leave their store together, then the space is freed once.
+# A snapshot of this folder that no .info file names (a backup stopped right after restic wrote it)
+# goes too.
 prune_folder() {
-	local info count=0 keep
+	local info count=0 keep store snap name ids listed found gone=() kept=()
 	keep=$(conf_value "$FOLDER_JOBS/$JOB" KEEP)
-	[ -n "$keep" ] || return 0
+	# A folder that does not answer: nothing is taken for unnamed, nothing is removed
+	found=$(backups_newest_first "$DEST/$FOLDER_BUCKET/$JOB") || return 0
 	while IFS= read -r info; do
-		[ -n "$info" ] && [ "$(info_value "$info" REASON)" = scheduled ] || continue
-		count=$((count + 1))
-		[ "$count" -gt "$keep" ] && rm -f "${info:?}" "${info%.info}.tar.gz"
-	done < <(backups_newest_first "$DEST/$FOLDER_BUCKET/$JOB")
+		[ -n "$info" ] || continue
+		snap=""
+		[ "$(info_value "$info" FORMAT)" = restic ] && IFS=$'\t' read -r store snap < <(snapshot_of "$info")
+		if [ -n "$keep" ] && [ "$(info_value "$info" REASON)" = scheduled ]; then
+			count=$((count + 1))
+			if [ "$count" -gt "$keep" ]; then
+				rm -f "${info:?}" "${info%.info}.tar.gz"
+				[ -n "$snap" ] && gone+=("$store/$snap")
+				continue
+			fi
+		fi
+		[ -n "$snap" ] && kept+=("$snap")
+	done <<< "$found"
+	own_restic_ok || return 0
+	name=$(restic_store_name)
+	timeout 20 test -f "$DEST/$FOLDER_BUCKET/$name/config" || return 0
+	# Only this key's store can be opened here; snapshots in another one stay until it can
+	ids=()
+	for snap in ${gone[@]+"${gone[@]}"}; do
+		[ "${snap%%/*}" = "$name" ] && ids+=("${snap#*/}")
+	done
+	listed=$(restic_in "$DEST/$FOLDER_BUCKET/$name" snapshots --json --no-lock --tag "atrio-job=$JOB" 2>/dev/null) || listed=""
+	while IFS= read -r snap; do
+		[ -n "$snap" ] || continue
+		printf '%s\n' ${kept[@]+"${kept[@]}"} | grep -Fxq -- "$snap" || ids+=("$snap")
+	done < <(printf '%s' "$listed" | grep -o '"id":"[0-9a-f]\{64\}"' | cut -d'"' -f4 | sort -u)
+	[ "${#ids[@]}" -gt 0 ] || return 0
+	restic_forget "$DEST/$FOLDER_BUCKET/$name" $(printf '%s\n' "${ids[@]}" | sort -u)
+	return 0
 }
 
 do_folder_backup() {
@@ -1996,9 +2218,14 @@ do_folder_backup() {
 	# Loaded with the settings from another server: its disk is the one it is on the first time
 	[ -n "$mount" ] || conf_set "$file" MOUNT "$(mount_of "$path")"
 	require_dest
-	make_folder_archive "$REASON" "$path"
-	ID="$LAST_ID"
-	publish_archive "$DEST/$FOLDER_BUCKET/$JOB"
+	if restic_ready; then
+		make_folder_snapshot "$REASON" "$path"
+		ID="$LAST_ID"
+	else
+		make_folder_archive "$REASON" "$path"
+		ID="$LAST_ID"
+		publish_archive "$DEST/$FOLDER_BUCKET/$JOB"
+	fi
 	prune_folder
 	write_folder_index
 	write_status done "" ""
@@ -2018,12 +2245,12 @@ free_name() {
 # place, with the folder as it is now renamed "<folder> (before restore <date>)", so nothing is lost
 # and no space is needed for a copy of it.
 do_folder_restore() {
-	local dir info archive path parent base stamp target aside strip free
+	local dir info archive path parent base stamp target aside strip free format store="" snap=""
 	require_dest
 	dir="$DEST/$FOLDER_BUCKET/$JOB"
 	info="$dir/$ID.info"
 	archive="$dir/$ID.tar.gz"
-	[ -n "$JOB" ] && [ -n "$ID" ] && [ -f "$info" ] && [ -f "$archive" ] || fail "Unknown backup"
+	[ -n "$JOB" ] && [ -n "$ID" ] && [ -f "$info" ] && backup_present "$info" || fail "Unknown backup"
 	[ -n "$MODE" ] || fail "Unknown request"
 	# Everything is checked on a local copy, so that nothing can change between the check and its use
 	make_stage
@@ -2035,9 +2262,19 @@ do_folder_restore() {
 	FOLDER_PATH="$path"
 	[ "$(info_value "$info" KIND)" = folder ] && [ -n "$path" ] && [ "$(job_of "$path")" = "$JOB" ] || fail "Unknown backup"
 	folder_allowed "$path" || fail "This backup contains a folder Atrio does not restore"
-	ENC=$(info_value "$info" ENCRYPTED)
-	[ "$ENC" = aes-256-cbc ] || fail "This backup was made by a newer Atrio: update Atrio to restore it"
-	command -v openssl >/dev/null || fail "openssl is missing on the server: this backup cannot be read"
+	format=$(info_value "$info" FORMAT)
+	if [ "$format" = restic ]; then
+		# Signed with this key, so its store is this key's
+		IFS=$'\t' read -r store snap < <(snapshot_of "$info")
+		[ -n "$snap" ] && [ "$store" = "$(restic_store_name)" ] || fail "Unknown backup"
+		restic_ready || fail "This backup needs restic, which could not be downloaded: check the server's internet connection"
+	elif [ -n "$format" ]; then
+		fail "This backup was made by a newer Atrio: update Atrio to restore it"
+	else
+		ENC=$(info_value "$info" ENCRYPTED)
+		[ "$ENC" = aes-256-cbc ] || fail "This backup was made by a newer Atrio: update Atrio to restore it"
+		command -v openssl >/dev/null || fail "openssl is missing on the server: this backup cannot be read"
+	fi
 	parent=$(dirname "$path")
 	base=$(basename "$path")
 	timeout 20 test -d "$parent" || fail "The place of this folder is not there: plug in its disk or reconnect it"
@@ -2061,7 +2298,8 @@ do_folder_restore() {
 			case "$known/" in "$path"/*) fail "The backup folder is inside this folder: restore the backup as a copy" ;; esac
 		done < <(known_folders)
 	fi
-	if dest_is_remote; then
+	# A snapshot is read from its store as it is restored: restic checks every piece it reads
+	if [ -z "$snap" ] && dest_is_remote; then
 		write_status running downloading
 		local size
 		size=$(size_of "$archive") || fail "The backup could not be read from the backup folder"
@@ -2069,20 +2307,28 @@ do_folder_restore() {
 		timeout -k 10 "$(read_limit "$size")" cp --no-preserve=all "$archive" "$STAGE/restore-$ID.tar.gz" || fail "The backup could not be read from the backup folder"
 		archive="$STAGE/restore-$ID.tar.gz"
 	fi
-	write_status running checking
-	[ "$(sha256sum "$archive" | cut -d' ' -f1)" = "$(info_value "$info" SHA256)" ] || fail "This backup is damaged and was not restored"
-	archive_is_safe "$archive" "${path#/}" || fail "This backup contains files outside its folder and was not restored"
+	if [ -z "$snap" ]; then
+		write_status running checking
+		[ "$(sha256sum "$archive" | cut -d' ' -f1)" = "$(info_value "$info" SHA256)" ] || fail "This backup is damaged and was not restored"
+		archive_is_safe "$archive" "${path#/}" || fail "This backup contains files outside its folder and was not restored"
+	fi
 	free=$(free_bytes "$parent")
 	[ "${free:-0}" -gt "$(info_value "$info" BYTES | tr -cd '0-9' | grep . || echo 0)" ] || fail "Not enough free space to restore this backup"
 
 	# Unpacked next to the folder first, on the same disk, so that putting it in place is a rename
 	write_status running restoring
 	RESTORE_TMP=$(mktemp -d "$parent/.atrio-restore-XXXXXX") || fail "The backup could not be restored, nothing was changed"
-	strip=$(printf '%s' "${parent#/}" | awk -F/ '{ print NF }')
-	plain_archive "$archive" | tar --numeric-owner --xattrs -xzpf - -C "$RESTORE_TMP" --strip-components="${strip:-0}" 2>/dev/null
-	local codes=("${PIPESTATUS[@]}")
-	if [ "${codes[0]}" -ne 0 ] || [ "${codes[1]}" -gt 1 ] || ! [ -d "$RESTORE_TMP/$base" ]; then
-		fail "The backup could not be restored, nothing was changed"
+	if [ -n "$snap" ]; then
+		# The folder's parent in the snapshot holds only the folder: it comes back with its own owner and mode
+		restic_in "$DEST/$FOLDER_BUCKET/$store" restore -q "$snap:$parent" --target "$RESTORE_TMP" >/dev/null 2>&1 \
+			&& [ -d "$RESTORE_TMP/$base" ] || fail "The backup could not be restored, nothing was changed"
+	else
+		strip=$(printf '%s' "${parent#/}" | awk -F/ '{ print NF }')
+		plain_archive "$archive" | tar --numeric-owner --xattrs -xzpf - -C "$RESTORE_TMP" --strip-components="${strip:-0}" 2>/dev/null
+		local codes=("${PIPESTATUS[@]}")
+		if [ "${codes[0]}" -ne 0 ] || [ "${codes[1]}" -gt 1 ] || ! [ -d "$RESTORE_TMP/$base" ]; then
+			fail "The backup could not be restored, nothing was changed"
+		fi
 	fi
 	stamp=$(date -d "$(info_value "$info" TIME)" '+%Y-%m-%d %H.%M' 2>/dev/null || printf '%s' "$ID")
 	if [ "$MODE" = copy ]; then
@@ -2107,11 +2353,17 @@ do_folder_restore() {
 }
 
 do_folder_delete() {
-	local dir="$DEST/$FOLDER_BUCKET/$JOB"
+	local dir="$DEST/$FOLDER_BUCKET/$JOB" store="" snap=""
 	require_dest
-	[ -n "$JOB" ] && [ -n "$ID" ] && [ -f "$dir/$ID.tar.gz" ] || fail "Unknown backup"
+	[ -n "$JOB" ] && [ -n "$ID" ] && [ -f "$dir/$ID.info" ] && backup_present "$dir/$ID.info" || fail "Unknown backup"
 	FOLDER_PATH=$(info_value "$dir/$ID.info" FOLDER | tr -d '\000-\037')
+	[ "$(info_value "$dir/$ID.info" FORMAT)" = restic ] && IFS=$'\t' read -r store snap < <(snapshot_of "$dir/$ID.info")
 	rm -f "${dir:?}/${ID:?}.tar.gz" "${dir:?}/${ID:?}.info"
+	# Its space is freed now when restic is there; otherwise by the next backup of this folder
+	if [ -n "$snap" ] && [ "$store" = "$(restic_store_name)" ] && own_restic_ok; then
+		write_status running removing
+		restic_forget "$DEST/$FOLDER_BUCKET/$store" "$snap"
+	fi
 	rmdir "$dir" 2>/dev/null
 	write_folder_index
 	write_status done "" ""
@@ -2257,10 +2509,84 @@ verify_archive() {
 	return "$code"
 }
 
+# The restic stores checked in this run: "result<tab>why", and the snapshots each one holds
+declare -A STORE_RESULT=() STORE_SNAPS=()
+
+# Checks a restic store once per run: its structure, and a quarter of its data, a different quarter each
+# time, so all of it is read in four weekly rounds (on a share or a cloud too, the pace of the archives)
+check_store() {
+	local store="$1" mark part code result=ok why=""
+	[ -z "${STORE_RESULT["$store"]+x}" ] || return 0
+	mark="$STATE/restic-check-$(printf '%s' "$store" | md5sum | cut -c1-12)"
+	part=$(cat "$mark" 2>/dev/null)
+	[[ "$part" =~ ^[1-4]$ ]] || part=1
+	write_status running verifying
+	restic_in "$store" unlock -q >/dev/null 2>&1
+	RESTIC_LIMIT="${ATRIO_RESTIC_CHECK_LIMIT:-43200}" restic_in "$store" check -q --read-data-subset="$part/4" >/dev/null 2>&1
+	code=$?
+	case "$code" in
+		0) printf '%s\n' $((part % 4 + 1)) > "$mark" ;;
+		124|137) result=unreachable; why="The backup folder is too slow or not answering" ;;
+		11) result=unreachable; why="The backup store was busy: it is checked again next time" ;;
+		*)
+			if dest_present; then
+				result=damaged
+				why="The backup store has damaged data"
+			else
+				result=unreachable
+				why="The backup folder is not connected"
+			fi
+			;;
+	esac
+	STORE_RESULT["$store"]="$result"$'\t'"$why"
+	STORE_SNAPS["$store"]=$(RESTIC_LIMIT=600 restic_in "$store" snapshots --json --no-lock 2>/dev/null | grep -o '"id":"[0-9a-f]\{64\}"' | cut -d'"' -f4)
+}
+
+# A restic backup: its signed .info file, then its store and that the snapshot is in it. $1: the .info
+check_snapshot() {
+	local info="$1" mac store="" snap="" result why
+	IFS=$'\t' read -r store snap < <(snapshot_of "$info")
+	mac=$(info_value "$info" MAC)
+	if [ -z "$mac" ] || [ "$mac" != "$(info_mac "$info")" ] || [ -z "$snap" ]; then
+		if [ -n "$snap" ] && [ "$store" != "$(restic_store_name)" ]; then
+			VERDICT=foreign
+			WHY="Made with another backup key: this server cannot restore it"
+			return 1
+		fi
+		found_damaged "Changed after it was made, or made on another server"
+		return 1
+	fi
+	if ! restic_ready quiet; then
+		WHY="restic is missing on the server and could not be downloaded"
+		return 1
+	fi
+	check_store "$DEST/$FOLDER_BUCKET/$store"
+	IFS=$'\t' read -r result why <<< "${STORE_RESULT["$DEST/$FOLDER_BUCKET/$store"]}"
+	case "$result" in
+		ok) ;;
+		damaged) found_damaged "$why"; return 1 ;;
+		*) WHY="$why"; return 1 ;;
+	esac
+	if ! printf '%s\n' "${STORE_SNAPS["$DEST/$FOLDER_BUCKET/$store"]}" | grep -Fxq -- "$snap"; then
+		found_damaged "The backup is missing from the backup store"
+		return 1
+	fi
+	VERDICT=ok
+	return 0
+}
+
 # $1: a folder to work in, then as verify_archive
 read_backup() {
 	local work="$1" info="$1/info" archive="$3" kind="${4:-app}" mac size sum codes summer
-	if ! timeout -k 5 60 cat "$2" > "$info" 2>/dev/null || ! timeout -k 5 20 test -r "$archive" || ! size=$(size_of "$archive"); then
+	if ! timeout -k 5 60 cat "$2" > "$info" 2>/dev/null; then
+		WHY="The backup could not be read"
+		return 1
+	fi
+	if [ "$kind" = folder ] && [ "$(info_value "$info" FORMAT)" = restic ]; then
+		check_snapshot "$info"
+		return
+	fi
+	if ! timeout -k 5 20 test -r "$archive" || ! size=$(size_of "$archive"); then
 		WHY="The backup could not be read"
 		return 1
 	fi
@@ -2338,7 +2664,7 @@ verify_one() {
 		fi
 		# Noted before it is read: a backup that stops the check is not read again and again
 		printf '%s\n' "$1" >> "$VERIFY_ROUND_FILE"
-		read_lately "$1" && return 0
+		[ "$(info_value "$2" FORMAT)" != restic ] && read_lately "$1" && return 0
 	fi
 	case "$1" in "$FOLDER_BUCKET"/*) kind=folder ;; esac
 	# Told to the page as it goes: a long check keeps showing that the service is at work
@@ -2427,7 +2753,7 @@ verify_listed_folders() {
 		[ -z "$JOB" ] || [ "$job" = "$JOB" ] || continue
 		found=$(backups_newest_first "$DEST/$FOLDER_BUCKET/$job") || return 1
 		while IFS= read -r info; do
-			[ -n "$info" ] && [ -f "${info%.info}.tar.gz" ] && listed_id "$info" || continue
+			[ -n "$info" ] && backup_present "$info" && listed_id "$info" || continue
 			id=$(basename "${info%.info}")
 			[ -z "$ID" ] || [ "$id" = "$ID" ] || continue
 			folder=$(info_value "$info" FOLDER)
@@ -3855,6 +4181,7 @@ case "${1:-}" in
 		command -v docker >/dev/null && command -v curl >/dev/null || exit 0
 		check_updates
 		prefetch_compose
+		prefetch_restic
 		exit 0
 		;;
 	--scheduled-app)

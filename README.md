@@ -45,7 +45,9 @@ its respective owners.
   or a cloud drive connected in Files, by hand or automatically every day or week. Going back takes one click, and
   an update saves a backup first. Backups are encrypted and signed with a key that stays on the server; the settings
   show it on request, with how to open a backup without Atrio.
-- **Folder backups** with the same schedules and keep counts, restored as a copy or in place.
+- **Folder backups** with the same schedules and keep counts, restored as a copy or in place. After the first one,
+  each backup saves only what changed, with [restic](https://restic.net): seconds instead of minutes for a big
+  photo folder, and little space for a week of daily backups.
 - **Backup center**: every app and folder on one page, whether a schedule protects it, its last backup and the space
   used. Once a week the backups are read and decrypted to check them, with an alert if one is damaged.
 - **Updates without fear**: new versions are found even for apps on `latest`, a backup is saved first, and the app

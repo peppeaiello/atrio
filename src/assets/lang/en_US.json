@@ -1508,5 +1508,17 @@
   "Nothing here": "Nothing here",
   "The activity could not be read": "The activity could not be read",
   "For the backups of apps and of folders alike. It can also be changed in their panels.": "For the backups of apps and of folders alike. It can also be changed in their panels.",
-  "On a new machine, every app back with its settings and its data": "On a new machine, every app back with its settings and its data"
+  "On a new machine, every app back with its settings and its data": "On a new machine, every app back with its settings and its data",
+  "Downloading restic, the backup program…": "Downloading restic, the backup program…",
+  "Deleting the backup…": "Deleting the backup…",
+  "Freeing the space of old backups…": "Freeing the space of old backups…",
+  "{size} new": "{size} new",
+  "Full archive, {size}": "Full archive, {size}",
+  "At the server's time. The first backup holds the whole folder, the next ones only what changed, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.": "At the server's time. The first backup holds the whole folder, the next ones only what changed, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.",
+  "Folder backups that save only what changed are in a folder named restic-… inside @folders. They open with restic (restic.net), on Linux, Mac or Windows: put backup.key in @folders, and run this command there, with the path of the folder in place of FOLDER. \"snapshots\" in place of \"restore…\" lists every backup.": "Folder backups that save only what changed are in a folder named restic-… inside @folders. They open with restic (restic.net), on Linux, Mac or Windows: put backup.key in @folders, and run this command there, with the path of the folder in place of FOLDER. \"snapshots\" in place of \"restore…\" lists every backup.",
+  "This backup needs restic, which could not be downloaded: check the server's internet connection": "This backup needs restic, which could not be downloaded: check the server's internet connection",
+  "restic is missing on the server and could not be downloaded": "restic is missing on the server and could not be downloaded",
+  "The backup store was busy: it is checked again next time": "The backup store was busy: it is checked again next time",
+  "The backup store has damaged data": "The backup store has damaged data",
+  "The backup is missing from the backup store": "The backup is missing from the backup store"
 }

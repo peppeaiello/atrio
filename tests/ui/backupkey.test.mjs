@@ -11,3 +11,11 @@ test('the command uses the cipher and the key derivation of the backups', () => 
 	assert.match(script, /openssl enc -aes-256-cbc -pbkdf2 -iter "\$KDF_ITER" -salt -pass "file:\$KEY"/)
 	assert.match(OPEN_COMMAND, /openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass file:backup\.key -in BACKUP\.tar\.gz \| tar -xzf - -C restored/)
 })
+
+test('the restic command opens the store the folder backups use', async () => {
+	const { RESTIC_COMMAND } = await import('../../src/plugins/backupKey.js')
+	assert.match(script, /printf 'restic-%s'/)
+	assert.match(script, /^FOLDER_BUCKET="@folders"$/m)
+	assert.match(script, /--host atrio --tag "atrio-job=\$JOB"/)
+	assert.match(RESTIC_COMMAND, /^restic -r restic-\* --password-file backup\.key restore latest --path FOLDER --target restored$/)
+})

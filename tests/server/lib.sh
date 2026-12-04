@@ -26,6 +26,8 @@ sandbox() {
 	export ATRIO_CASAOS_ENV="$SB/casaos.env" ATRIO_WWW="$SB/www" ATRIO_HEALTH_WAIT=4 ATRIO_HEALTH_STEADY=2
 	# Where atrio-backup puts the Docker Compose it downloads, never /usr/local/lib here
 	export ATRIO_COMPOSE_DIR="$SB/lib"
+	# And restic, with its cache (folder backups made with restic: tests/server/restic.sh)
+	export ATRIO_RESTIC_CACHE="$SB/restic-cache"
 	# System updates and the UPS (atrio-alerts): never this machine's own files
 	export ATRIO_RUN="$SB/run" ATRIO_APT_STATE="$SB/apt" ATRIO_DPKG_STATUS="$SB/dpkg-status" ATRIO_NUT="$SB/nut"
 	export PATH="$TESTS/fake:$PATH"

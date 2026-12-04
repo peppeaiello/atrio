@@ -22,6 +22,9 @@ const STEPS = {
 	restoring: 'Putting the files back…',
 	waiting: 'Waiting for an automatic backup to finish…',
 	verifying: 'Checking the backups…',
+	fetching: 'Downloading restic, the backup program…',
+	removing: 'Deleting the backup…',
+	cleaning: 'Freeing the space of old backups…',
 }
 const NEW_PLAN = { every: 'daily', time: '03:00', day: 1, keep: 7 }
 const NO_PLAN = { every: 'off', time: '03:00', day: 1, keep: 7 }
@@ -100,6 +103,13 @@ export default {
 	},
 	methods: {
 		renderSize,
+		// A backup that saved only what changed shows what it added; a full archive among them says so
+		backupSize(folder, backup) {
+			if (backup.incremental)
+				return this.$t('{size} new', { size: renderSize(backup.size) })
+			const mixed = folder.backups.some(other => other.incremental)
+			return mixed ? this.$t('Full archive, {size}', { size: renderSize(backup.size) }) : renderSize(backup.size)
+		},
 		async show(path) {
 			// Opened from another window: the way back to it (plugins/panelReturn.js)
 			const way = takeReturn()
@@ -412,7 +422,7 @@ export default {
 											</label>
 											<button :disabled="busy || !planChanged(folder) || (plan.every !== 'off' && !plan.time)" class="atrio-button is-small" type="button" @click="savePlan(folder)">{{ $t('Save') }}</button>
 										</div>
-										<p v-if="plan.every !== 'off'" class="atrio-backups-note">{{ $t('At the server\'s time. Every backup holds the whole folder, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.') }}</p>
+										<p v-if="plan.every !== 'off'" class="atrio-backups-note">{{ index.incremental === false ? $t('At the server\'s time. Every backup holds the whole folder, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.') : $t('At the server\'s time. The first backup holds the whole folder, the next ones only what changed, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.') }}</p>
 									</template>
 									<p v-else class="atrio-backups-note">{{ $t('This folder is no longer backed up. Its backups stay here until you delete them.') }}</p>
 
@@ -426,7 +436,7 @@ export default {
 											<div class="atrio-folders-backup">
 												<div>
 													<strong>{{ when(backup.time) }}</strong>
-													<small>{{ [reason(backup), renderSize(backup.size)].filter(Boolean).join(' · ') }}</small>
+													<small>{{ [reason(backup), backupSize(folder, backup)].filter(Boolean).join(' · ') }}</small>
 													<small v-if="elsewhere(backup)" class="is-mono">{{ $t('In {folder}', { folder: backup.dest }) }}</small>
 													<small v-if="checkText(folder, backup)" :class="{ 'atrio-backups-damaged': checks[checkKey(folder, backup)]?.result === 'damaged' }">{{ checkText(folder, backup) }}</small>
 													<small v-if="!backup.available" class="atrio-backups-offline">{{ $t('Not connected: connect it to restore this backup') }}</small>
