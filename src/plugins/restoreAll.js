@@ -26,6 +26,18 @@ export function defaultChoice(apps = []) {
 }
 
 /**
+ * The apps still ticked when the same folder is listed again (`before`, then `apps`): not the ones installed
+ * since, such as those just restored, which another restore would replace, nor the ones no longer listed.
+ */
+export function stillChosen(chosen, before = [], apps = []) {
+	return chosen.filter((name) => {
+		const now = apps.find((app) => app.app === name)
+		const was = before.find((app) => app.app === name)
+		return Boolean(now) && !(now.installed && was && !was.installed)
+	})
+}
+
+/**
  * The fields of the request for the apps chosen (names): one RESTORE line per app with its newest backup,
  * and a REPLACE line for each one installed here, which the server otherwise leaves as it is.
  */

@@ -125,7 +125,8 @@ export default {
 		async scan(quick = false) {
 			if (this.busy && !quick) return
 			this.scanning = true
-			this.error = ''
+			// The quick read follows a cleanup: why that failed stays on screen
+			if (!quick) this.error = ''
 			try {
 				this.usage = await scanDiskUsage(quick)
 				this.follow(quick ? 0 : START_POLLS)

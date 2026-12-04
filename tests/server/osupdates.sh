@@ -125,4 +125,14 @@ ATRIO_APT=/nonexistent/apt alerts
 check "without apt it is not supported" is "$(field supported)" False
 check "the restart is still known" is "$(field reboot)" True
 check "nothing was ever installed or refreshed" lacks "$FAKE_DOCKER/calls.log" "apt-get"
+
+# apt not answering the very first time: nothing was counted, so the panel is not told "up to date"
+sed -i '/^os_counts=/d; /^os_checked=/d' "$memory"
+rm -f "$json"
+touch "$FAKE_DOCKER/apt-fails"
+alerts
+check "apt not answering the first time writes no counts" test ! -e "$json"
+rm "$FAKE_DOCKER/apt-fails"
+alerts
+check "they are read at the next run, without waiting an hour" is "$(field supported)" True
 finish

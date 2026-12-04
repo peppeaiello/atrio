@@ -107,8 +107,9 @@ export function groupByDisk(usage) {
 			roots: entries.filter((entry) => entry.depth === 0).map((entry) => entry.path),
 			apps: [...apps.values()].sort((a, b) => b.bytes + b.logs - (a.bytes + a.logs)),
 			folders,
-			slow: entries.filter((entry) => entry.why === 'timeout').map((entry) => entry.path)
-				.concat((usage.apps || []).flatMap((entry) => (entry.folders || []).filter((f) => here(f) && f.why === 'timeout').map((f) => f.path))),
+			// The same folder may be among the largest ones, an app's (or two apps') and the backups
+			slow: [...new Set([...entries, ...(usage.apps || []).flatMap((entry) => entry.folders || []), ...(usage.backups || [])]
+				.filter((entry) => here(entry) && entry.why === 'timeout').map((entry) => entry.path))],
 		}
 	})
 }

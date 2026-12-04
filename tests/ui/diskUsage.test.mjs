@@ -42,6 +42,17 @@ const usage = {
 	partial: false,
 }
 
+test('a folder too slow to read is named once, and a slow backup folder too', () => {
+	const slow = { path: '/DATA/Media', mount: '/', bytes: -1, why: 'timeout' }
+	const [disk] = groupByDisk({
+		disks: [{ mount: '/', size: 10, used: 5, avail: 5 }],
+		apps: [{ app: 'a', folders: [slow] }, { app: 'b', folders: [slow] }],
+		folders: [{ ...slow, depth: 1 }],
+		backups: [{ path: '/DATA/backups', mount: '/', bytes: -1, why: 'timeout' }],
+	})
+	assert.deepEqual(disk.slow, ['/DATA/Media', '/DATA/backups'])
+})
+
 test('each disk gets what is on it', () => {
 	const [system, usb] = groupByDisk(usage)
 	assert.equal(system.mount, '/')

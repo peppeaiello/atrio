@@ -108,4 +108,15 @@ ups "OL" 100
 alerts
 check "with alerts off the panel is up to date" is "$(get 'd["upses"][0]["state"]')" online
 check "and nothing is sent" is "$(sent "is back on mains power")" 1
+
+# NUT writes the two flags next to each other when it says nothing else: "OB LB"
+rm -f "$ATRIO_STATE/alerts-queue"
+conf 1
+ups "OL" 100
+alerts
+low_before=$(sent "is almost out of battery")
+ups "OB LB" 7
+alerts
+check "OB LB with nothing between is a low battery" is "$(get 'd["upses"][0]["state"]')" low
+check "and is sent as such" is "$(sent "is almost out of battery")" $((low_before + 1))
 finish

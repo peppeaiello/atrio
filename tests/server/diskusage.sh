@@ -136,6 +136,22 @@ check "a scan out of time still finishes" scan_done
 check "and says it is partial" is "$(q "u['partial']")" True
 check "with the folders it did not read" is "$(folder "$ATRIO_APPDATA/big" why)" time
 
+# A folder cut short because the whole scan ran out of time, not its own limit: said so
+ATRIO_DU_LIMIT=3 ATRIO_DU_WAIT=60 request ACTION=disk-usage APP=atrio
+check "a scan that runs out of time inside a folder finishes" scan_done
+check "that folder was not read for lack of time" is "$(folder "$ATRIO_APPDATA/slow" why)" time
+check "and the scan is partial" is "$(q "u['partial']")" True
+
+# Someone looking whether a scan runs holds its lock for an instant: the scan starting then still runs
+before=$(q "u['time']")
+sleep 1
+flock "$LOCK" sleep 0.7 &
+holder=$!
+for i in $(seq 40); do holds_lock && break; sleep 0.05; done
+ATRIO_BACKUP_LOCKED=1 bash "$SCRIPTS/atrio-backup" --disk-scan </dev/null >/dev/null 2>&1
+wait "$holder"
+check "a scan is not lost to a look at its lock" test "$(q "u['time']")" != "$before"
+
 # A scan stopped on its way (the unit stopped, an error): the result does not say "scanning" for ever
 ATRIO_BACKUP_LOCKED=1 setsid bash "$SCRIPTS/atrio-backup" --disk-scan </dev/null >/dev/null 2>&1 &
 scan_pid=$!

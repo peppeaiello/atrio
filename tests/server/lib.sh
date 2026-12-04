@@ -16,6 +16,8 @@ FAILED=0
 
 # A new sandbox with one app; $1: what the app's container runs (default ok)
 sandbox() {
+	# Set when the tests run inside a systemd service: the scripts would then ask the real systemd-run
+	unset INVOCATION_ID
 	# Not under /tmp: the services refuse /tmp as a backup folder
 	mkdir -p "${ATRIO_TEST_TMP:-$TESTS/.tmp}"
 	SB=$(mktemp -d "${ATRIO_TEST_TMP:-$TESTS/.tmp}/atrio-test.XXXXXX")

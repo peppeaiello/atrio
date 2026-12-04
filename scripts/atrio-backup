@@ -3399,13 +3399,14 @@ du_skip_reason() {
 # du of a folder on its own disk ($2: how deep it lists, 0 for the total only): "bytes<tab>path" lines.
 # Returns 2 when the scan is out of time and 1 when this folder took longer than DU_WAIT.
 du_measure() {
-	local left out code
+	local left out code late=1
 	left=$(( DU_END - SECONDS ))
 	[ "$left" -gt 0 ] || return 2
-	[ "$left" -lt "$DU_WAIT" ] || left="$DU_WAIT"
+	# Cut by what is left of the scan, not by the folder's own limit: out of time
+	if [ "$left" -lt "$DU_WAIT" ]; then late=2; else left="$DU_WAIT"; fi
 	out=$(timeout -k 5 "$left" du -xb --max-depth="$2" -- "$1" 2>/dev/null)
 	code=$?
-	case "$code" in 124|137) return 1 ;; esac
+	case "$code" in 124|137) return "$late" ;; esac
 	[ -n "$out" ] || return 1
 	printf '%s\n' "$out"
 }
@@ -3710,7 +3711,8 @@ du_scan_child() {
 	trap - EXIT
 	trap 'exit 143' TERM INT HUP
 	exec 8>"$DU_LOCK"
-	flock -n 8 || exit 0
+	# A moment of patience: du_scan_running holds it for an instant to look
+	flock -w 2 8 || exit 0
 	# Stopped in any way bash still sees (a stop, an error): the result must not say "scanning" for ever.
 	# A du still running under timeout (a process group of its own) may hold the lock a little longer.
 	trap 'exec 8>&-; du_write over' EXIT

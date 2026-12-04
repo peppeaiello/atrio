@@ -10,7 +10,7 @@ import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { ice_i18n } from '@/mixins/base/common-i18n'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
 import { backupRun, backupsInstalled, escapeHtml, loadRestoreAll, loadRestoreList, loadStatus, restoreAllApps, scanRestoreList } from '@/plugins/appBackup'
-import { canRestore, defaultChoice, jobSince, KEY_REASONS, progressOf, restoreFields, sortApps, summaryOf } from '@/plugins/restoreAll'
+import { canRestore, defaultChoice, jobSince, KEY_REASONS, progressOf, restoreFields, sortApps, stillChosen, summaryOf } from '@/plugins/restoreAll'
 
 const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const POLL_MS = 2000
@@ -125,6 +125,8 @@ export default {
 			if (this.pending && job?.state !== 'running') return
 			this.pending = false
 			this.job = jobSince(job, this.before)
+			// Followed here, also when started before the page was opened: its result stays when it ends
+			if (this.restoring) this.showResult = true
 		},
 		async loadGrid() {
 			try {
@@ -136,10 +138,12 @@ export default {
 			}
 		},
 		applyList(list) {
-			const before = this.list?.dest
+			const before = this.list
 			this.list = list
+			if (!list) return
 			// Another folder: its apps ticked as they should be
-			if (list && (list.dest !== before || !this.chosen.length)) this.chosen = defaultChoice(list.apps || [])
+			if (list.dest !== before?.dest || !this.chosen.length) this.chosen = defaultChoice(list.apps || [])
+			else this.chosen = stillChosen(this.chosen, before.apps, list.apps)
 		},
 		async scan(from) {
 			this.error = ''

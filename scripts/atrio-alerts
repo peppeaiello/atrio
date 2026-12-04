@@ -1281,6 +1281,8 @@ check_os_updates() {
 			memory_set os_counts "$line"
 		else
 			line=$(memory_get os_counts)
+			# Never counted yet: no file rather than one saying there is nothing to install
+			[ -n "$line" ] || return 0
 		fi
 		memory_set os_checked "$now"
 	else
@@ -1325,8 +1327,7 @@ ups_shutdown() {
 # on mains (OL LB, charging after a long cut) is online: only on battery does it mean a shutdown.
 ups_state() {
 	case " $1 " in
-		*" OB "*" LB "*|*" LB "*" OB "*) echo low ;;
-		*" OB "*) echo battery ;;
+		*" OB "*) case " $1 " in *" LB "*) echo low ;; *) echo battery ;; esac ;;
 		*" OL "*) echo online ;;
 		*) echo unknown ;;
 	esac
