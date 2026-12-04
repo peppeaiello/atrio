@@ -102,3 +102,20 @@ export function keptFolders(status) {
 export function jobSince(job, before) {
 	return before && job?.started === before ? null : job
 }
+
+/**
+ * The name and icon an app is shown with: as installed here (`grid`, already in the user's language), else as
+ * its backup recorded them (`listed`, from restore-list), else as the App Store has it (`store`, by id), else
+ * its folder. From a backup or the store, an icon only from a web address: the backup folder can be on a share
+ * others write to.
+ */
+export function appLabel(name, { grid = [], listed = [], store = {} } = {}) {
+	const web = (url) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '')
+	const installed = grid.find((app) => app.name === name)
+	const backup = listed.find((app) => app.app === name)
+	const known = store[name]
+	return {
+		title: installed?.title || backup?.title || known?.title || name,
+		icon: installed?.icon || web(backup?.icon) || web(known?.icon) || '',
+	}
+}

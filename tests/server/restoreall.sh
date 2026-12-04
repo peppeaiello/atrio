@@ -23,6 +23,8 @@ backup() { request ACTION=backup APP="$1" "FOLDER=$ATRIO_APPDATA/$1/config"; }
 for name in alpha beta gamma delta; do
 	add_app "$name" "$name:1.0" "sha256:$name"
 done
+# alpha has the name and icon CasaOS shows; its backup keeps them for a machine where it is not installed
+printf '    icon: "https://cdn.example/alpha.png"\n    title:\n        en_us: Alpha Notes\n        zh_cn: x\n' >> "$ATRIO_APPS/alpha/docker-compose.yml"
 
 # delta is saved with the key of the old server; the others with the key this server has now
 backup delta
@@ -54,6 +56,9 @@ check "an app that is here is installed" is "$(listed web installed)" True
 check "a backup of this server has the right key" is "$(listed alpha key)" ok
 check "a backup made with another key says so" is "$(listed delta key)" foreign
 check "with its size" test "$(listed alpha size)" -gt 0
+check "with the name CasaOS showed" is "$(listed alpha title)" "Alpha Notes"
+check "and its icon" is "$(listed alpha icon)" "https://cdn.example/alpha.png"
+check "none for an app without them" is "$(listed gamma title)" ""
 check "the folder backups are not an app" lacks "$list" '"app":"@folders"'
 
 # --- Several apps in a row, one failing, one made with another key, one installed -----------------
@@ -89,7 +94,7 @@ check "the backup center lists the apps put back" has "$ATRIO_STATE/backup-overv
 # One push alert at the end, and no "installed" alert for each app put back
 bash "$SCRIPTS/atrio-alerts" >/dev/null 2>&1
 check "one alert says how it went" is "$(grep -c "Apps restored: 2 of 4" "$FAKE_DOCKER/sent.log")" 1
-check "naming the key" has "$FAKE_DOCKER/sent.log" "1 need the backup key"
+check "naming the key" has "$FAKE_DOCKER/sent.log" "1 needs the backup key"
 check "no alert for each app installed by the restore" lacks "$FAKE_DOCKER/sent.log" "alpha is installed"
 check "the install is still in Activity" has "$log" "	app-installed	ok	alpha	"
 bash "$SCRIPTS/atrio-alerts" >/dev/null 2>&1

@@ -460,7 +460,8 @@ export default {
       this.$messageBus('apps_uninstall', this.item.name)
       this.$refs.dro.isActive = false
       this.$buefy.dialog.confirm({
-        title: this.$t('Attention'),
+        // Named, so that it is clear which app goes
+        title: this.$t('Uninstall {app}?', { app: this.title }),
         message: this.$t(`Data cannot be recovered after deletion! <br/>Continue on to uninstall this application?<br/>{divS}Delete userdata ( config folder ){divE}`, {
           divS: `<div class="is-flex is-align-items-center mt-4"><input type="checkbox"  id="checkDelConfig">`,
           divE: `</input></div>`,
@@ -472,6 +473,19 @@ export default {
           const checkDelConfig = document.getElementById('checkDelConfig') ? document.getElementById('checkDelConfig').checked : false
           this.uninstallApp(checkDelConfig)
         },
+      })
+    },
+
+    // A link went with one click and no way back: asked first, like an app
+    removeLinkConfirm() {
+      this.$refs.dro.isActive = false
+      this.$buefy.dialog.confirm({
+        title: this.$t('Remove {app}?', { app: this.title }),
+        message: this.$t('Only the link goes from the home page: what it opens is not touched.'),
+        type: 'is-dark',
+        confirmText: this.$t('Delete'),
+        cancelText: this.$t('Cancel'),
+        onConfirm: () => this.uninstallApp(true),
       })
     },
 
@@ -1016,7 +1030,7 @@ export default {
           </b-button>
 
           <hr class="atrio-menu-sep">
-          <b-button v-if="isLinkApp" class="has-text-red" expanded type="is-text" @click="uninstallApp(true)">
+          <b-button v-if="isLinkApp" class="has-text-red" expanded type="is-text" @click="removeLinkConfirm">
             {{ $t('Delete') }}
             <b-loading v-model="isUninstalling" :is-full-page="false">
               <img :src="$asset('@/assets/img/loading/waiting.svg')" alt="pending" class="ml-4 is-24x24">

@@ -10,7 +10,7 @@ import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { ice_i18n } from '@/mixins/base/common-i18n'
 import BackupFolderPicker from '@/components/home/BackupFolderPicker.vue'
 import { backupRun, backupsInstalled, escapeHtml, loadRestoreAll, loadRestoreList, loadStatus, restoreAllApps, scanRestoreList } from '@/plugins/appBackup'
-import { canRestore, defaultChoice, jobSince, KEY_REASONS, progressOf, restoreFields, sortApps, stillChosen, summaryOf } from '@/plugins/restoreAll'
+import { appLabel, canRestore, defaultChoice, jobSince, KEY_REASONS, progressOf, restoreFields, sortApps, stillChosen, summaryOf } from '@/plugins/restoreAll'
 
 const INSTALL = 'curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/install.sh | sudo bash'
 const POLL_MS = 2000
@@ -41,6 +41,8 @@ export default {
 			job: null,
 			status: null,
 			grid: [],
+			// The App Store's name and icon of each app, by id, for the backups made before Atrio kept them
+			store: {},
 			error: '',
 			picking: false,
 			// The result of the last restore stays on screen until the list is asked for again
@@ -131,10 +133,18 @@ export default {
 		async loadGrid() {
 			try {
 				const res = await this.$openAPI.appGrid.getAppGrid()
-				this.grid = (res.data.data || []).filter((app) => app.app_type === 'v2app')
+				this.grid = (res.data.data || []).filter((app) => app.app_type === 'v2app').map((app) => ({ ...app, title: ice_i18n(app.title) }))
 			}
 			catch (e) {
 				// The apps are named by their folder then
+			}
+			if (Object.keys(this.store).length) return
+			try {
+				const list = (await this.$openAPI.appManagement.appStore.composeAppStoreInfoList()).data.data?.list || {}
+				this.store = Object.fromEntries(Object.entries(list).map(([id, app]) => [id, { title: ice_i18n(app.title), icon: app.icon }]))
+			}
+			catch (e) {
+				// Without the App Store too
 			}
 		},
 		applyList(list) {
@@ -226,11 +236,10 @@ export default {
 				: this.$t(e.message)
 		},
 		title(name) {
-			const listed = this.grid.find((app) => app.name === name)
-			return (listed && ice_i18n(listed.title)) || name
+			return appLabel(name, { grid: this.grid, listed: this.list?.apps, store: this.store }).title
 		},
 		icon(name) {
-			return this.grid.find((app) => app.name === name)?.icon || this.$asset('@/assets/img/app/default.svg')
+			return appLabel(name, { grid: this.grid, listed: this.list?.apps, store: this.store }).icon || this.$asset('@/assets/img/app/default.svg')
 		},
 		when(time) {
 			const date = new Date(time)

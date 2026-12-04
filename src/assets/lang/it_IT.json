@@ -1451,5 +1451,8 @@
   "1 not restored": "1 non ripristinata",
   "1 needs the backup key": "1 ha bisogno della chiave dei backup",
   "1 left as it was": "1 lasciata com'era",
-  "1 folder already here set aside": "1 cartella già presente messa da parte"
+  "1 folder already here set aside": "1 cartella già presente messa da parte",
+  "Uninstall {app}?": "Disinstallare {app}?",
+  "Remove {app}?": "Togliere {app}?",
+  "Only the link goes from the home page: what it opens is not touched.": "Sparisce solo il collegamento dalla home: quello che apre non viene toccato."
 }

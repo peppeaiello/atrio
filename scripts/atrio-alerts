@@ -190,7 +190,7 @@ text() {
 			update_title) echo "New Atrio version" ;;
 			update_body) echo "Atrio $1 is available. Open Atrio's settings to update." ;;
 			restore_all_title) echo "Apps restored" ;;
-			restore_all_body) echo "Apps restored: $1 of $2.$([ "$3" -gt 0 ] && echo " Failed: $3.")$([ "$4" -gt 0 ] && echo " $4 need the backup key: import the Atrio settings file first.") The summary is in Activity." ;;
+			restore_all_body) echo "Apps restored: $1 of $2.$([ "$3" -gt 0 ] && echo " Failed: $3.")$([ "$4" -eq 1 ] && echo " 1 needs the backup key: import the Atrio settings file first.")$([ "$4" -gt 1 ] && echo " $4 need the backup key: import the Atrio settings file first.") The summary is in Activity." ;;
 		esac
 	fi
 }

@@ -1297,5 +1297,8 @@
   "Made by an older Atrio without a signature: it can only be restored from the default backup folder": "由不带签名的旧版 Atrio 生成:只能从默认备份文件夹恢复",
   "Last automatic backup failed": "上次自动备份失败",
   "Check the backups": "检查备份",
-  "1 image, {size}: an old version left after an update or an uninstall": "1 个镜像,{size}:更新或卸载后留下的旧版本"
+  "1 image, {size}: an old version left after an update or an uninstall": "1 个镜像,{size}:更新或卸载后留下的旧版本",
+  "Uninstall {app}?": "卸载 {app}?",
+  "Remove {app}?": "移除 {app}?",
+  "Only the link goes from the home page: what it opens is not touched.": "只从主页移除该链接:它打开的内容不受影响。"
 }

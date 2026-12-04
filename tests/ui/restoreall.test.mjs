@@ -81,3 +81,19 @@ test('the folders a restore set aside are read when it ended well and when it fa
 	assert.deepEqual(keptFolders({ state: 'done', message: '' }), [])
 	assert.deepEqual(keptFolders(undefined), [])
 })
+
+test('an app not installed here is named as its backup or the App Store has it', async () => {
+	const { appLabel } = await import('../../src/plugins/restoreAll.js')
+	const grid = [{ name: 'web', title: 'Web server', icon: 'https://cdn/web.png' }]
+	const listed = [
+		{ app: 'web', title: 'Old name', icon: 'https://cdn/old.png' },
+		{ app: 'memos', title: 'Memos', icon: 'https://cdn/memos.png' },
+		{ app: 'blog', title: '', icon: 'javascript:alert(1)' },
+	]
+	const store = { blog: { title: 'Ghost', icon: 'https://cdn/ghost.png' } }
+	assert.deepEqual(appLabel('web', { grid, listed, store }), { title: 'Web server', icon: 'https://cdn/web.png' })
+	assert.deepEqual(appLabel('memos', { grid, listed, store }), { title: 'Memos', icon: 'https://cdn/memos.png' })
+	assert.deepEqual(appLabel('blog', { grid, listed, store }), { title: 'Ghost', icon: 'https://cdn/ghost.png' })
+	assert.deepEqual(appLabel('other', { grid, listed, store }), { title: 'other', icon: '' })
+	assert.deepEqual(appLabel('other'), { title: 'other', icon: '' })
+})

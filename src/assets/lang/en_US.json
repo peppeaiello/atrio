@@ -1451,5 +1451,8 @@
   "1 not restored": "1 not restored",
   "1 needs the backup key": "1 needs the backup key",
   "1 left as it was": "1 left as it was",
-  "1 folder already here set aside": "1 folder already here set aside"
+  "1 folder already here set aside": "1 folder already here set aside",
+  "Uninstall {app}?": "Uninstall {app}?",
+  "Remove {app}?": "Remove {app}?",
+  "Only the link goes from the home page: what it opens is not touched.": "Only the link goes from the home page: what it opens is not touched."
 }

@@ -896,6 +896,24 @@ prune_auto() {
 	done < <(backups_newest_first)
 }
 
+# The name and icon an app shows in CasaOS (x-casaos > title > en_us, x-casaos > icon), kept in each
+# backup's .info so that Restore all apps can show them on a machine where the app is not installed yet
+compose_label() {
+	awk -v key="$1" '
+		function value(line) { sub(/^[^:]*: */, "", line); gsub(/^["'"'"']|["'"'"'] *$/, "", line); return line }
+		/^x-casaos:/ { x = 1; level = -1; next }
+		/^[^ ]/ { x = 0 }
+		x && /^ +[^ ]/ {
+			match($0, /^ */); n = RLENGTH
+			if (level < 0) level = n
+			if (n == level) {
+				t = (key == "title" && $0 ~ /^ *title:/)
+				if (key == "icon" && $0 ~ /^ *icon:/) { print value($0); exit }
+			} else if (t && $0 ~ /^ *en_us:/) { print value($0); exit }
+		}
+	' "$APPS/$APP/docker-compose.yml" 2>/dev/null | tr -d '\000-\037' | head -c 300
+}
+
 # Writes one backup of the app, stopped; start_again is up to the caller, then publish_archive.
 # $1: reason, then the folders
 make_archive() {
@@ -949,6 +967,7 @@ make_archive() {
 		for folder in "$APPS/$APP" "$@"; do
 			printf 'FOLDER=%s\n' "$folder"
 		done
+		printf 'TITLE=%s\nICON=%s\n' "$(compose_label title)" "$(compose_label icon)"
 	} > "$TMP_ARCHIVE.info" || fail "The backup could not be written: is there enough space?"
 	printf 'MAC=%s\n' "$(info_mac "$TMP_ARCHIVE.info")" >> "$TMP_ARCHIVE.info" || fail "The backup could not be written: is there enough space?"
 	chmod 600 "$TMP_ARCHIVE" "$TMP_ARCHIVE.info"
@@ -1364,10 +1383,11 @@ write_restore_list() {
 			state=$(key_state "$work/info" "${newest%.info}.tar.gz")
 			[ "$first" = 1 ] || printf ','
 			first=0
-			printf '{"app":"%s","id":"%s","time":"%s","size":%s,"bytes":%s,"count":%s,"installed":%s,"key":"%s"}' \
+			printf '{"app":"%s","id":"%s","time":"%s","size":%s,"bytes":%s,"count":%s,"installed":%s,"key":"%s","title":"%s","icon":"%s"}' \
 				"$(json "$app")" "$(basename "$newest" .info)" "$(json "$(info_value "$work/info" TIME)")" \
 				"$(size_of "${newest%.info}.tar.gz" || echo 0)" "$(info_value "$work/info" BYTES | tr -cd '0-9' | grep . || echo 0)" \
-				"$count" "$([ -f "$APPS/$app/docker-compose.yml" ] && echo true || echo false)" "$state"
+				"$count" "$([ -f "$APPS/$app/docker-compose.yml" ] && echo true || echo false)" "$state" \
+				"$(json "$(info_value "$work/info" TITLE | head -c 300)")" "$(json "$(info_value "$work/info" ICON | head -c 300)")"
 		done <<< "${dirs:-}"
 		printf ']}\n'
 	} > "$RESTORE_LIST.tmp"

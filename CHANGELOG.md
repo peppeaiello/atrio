@@ -17,8 +17,9 @@ What changes in each Atrio release. The section for a version is also the text o
   server), see every app that has backups there with its newest backup, whether it is installed here and whether its
   key matches this server, tick the apps and restore them in a row. The server goes on with the others when one
   fails, keeps going with the page closed, shows which app it is on (n of N), and ends with a summary, entries in
-  Activity and one push alert. Installed apps are left as they are unless ticked. In the backup center and the
-  command palette.
+  Activity and one push alert. Installed apps are left as they are unless ticked. Apps not installed here show their
+  name and icon, which each backup now keeps (older backups take them from the App Store). In the backup center and
+  the command palette.
 - **What fills the disk**: for each disk, the space taken by app images (and the part no app uses), Docker's build
   cache, each app's data and logs, Atrio's backups and the largest folders under /DATA and the other data disks. The
   server reads it at low priority and on its own, so backups and updates never wait for it; it gives up on a folder
@@ -40,6 +41,8 @@ What changes in each Atrio release. The section for a version is also the text o
 - A restore of an app stopped while it puts the files back (a restart, a power cut) now puts the app's folders back as
   they were, and trying the same backup again no longer deletes the copy of the folders a stopped restore left
   behind: it is renamed aside ("before restore" and the date) and the restore says so.
+- Removing a link from the home page now asks first: it went with one click, with no way back.
+- The confirmation to uninstall an app names the app.
 
 ## 0.1.35 — 2026-12-03
 
