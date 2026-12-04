@@ -102,3 +102,11 @@ test('the command palette opens the settings window on a given category', () => 
 		assert.deepEqual(sent.pop(), ['atrio:open-settings', id])
 	}
 })
+
+test('every category has what it shows in the window, and every component there is a category', () => {
+	const { component } = settings()
+	const source = readFileSync(new URL('../../src/components/TopBar.vue', import.meta.url), 'utf8')
+	const shown = new Set([...source.matchAll(/v-show="settingsCategory === '([a-z]+)'"/g)].map((match) => match[1]))
+	const ids = component.data.call({ getInitLang: () => 'en_us', $store: { state: { user: {} } } }).settingsCategories.map((item) => item.id)
+	assert.deepEqual([...shown].sort(), [...ids].sort())
+})

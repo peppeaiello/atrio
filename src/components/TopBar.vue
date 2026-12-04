@@ -1,24 +1,21 @@
 <script>
-import AtrioUpdate from '@/components/settings/AtrioUpdate.vue'
 import PushAlerts from '@/components/settings/PushAlerts.vue'
 import SettingsBackup from '@/components/settings/SettingsBackup.vue'
 import BackupKey from '@/components/settings/BackupKey.vue'
-import UnusedImages from '@/components/settings/UnusedImages.vue'
+import SettingsAppearance from '@/components/settings/categories/SettingsAppearance.vue'
+import SettingsDashboard from '@/components/settings/categories/SettingsDashboard.vue'
+import SettingsNetwork from '@/components/settings/categories/SettingsNetwork.vue'
+import SettingsSearch from '@/components/settings/categories/SettingsSearch.vue'
+import SettingsStorage from '@/components/settings/categories/SettingsStorage.vue'
+import SettingsSystem from '@/components/settings/categories/SettingsSystem.vue'
+import SettingsUpdates from '@/components/settings/categories/SettingsUpdates.vue'
 import { startRechecking, updateAvailable as atrioUpdateAvailable } from '@/plugins/atrioRelease'
 import { restoreFocus, trapTab } from '@/plugins/focusTrap'
 import { unreadCount } from '@/plugins/notifications'
-import { GREETING_DEFAULT, greeting as greetingPrefs, setGreetingSize, setGreetingVisible, setGreetingText } from '@/plugins/greeting'
-import { layout as layoutPrefs, setLayoutWidth } from '@/plugins/layoutWidth'
-import { consolePrefs, setConsoleView } from '@/plugins/consoleView'
 import AccountPanel from './account/AccountPanel.vue'
 import ConsolePanel from './logsAndTerminal/ConsolePanel.vue'
-import PortPanel from './settings/PortPanel.vue'
 import PowerScreen from './settings/PowerScreen.vue'
-import UpdateModal from './settings/UpdateModal.vue'
 import { mixin } from '@/mixins/mixin'
-import messages from '@/assets/lang'
-
-import events from '@/events/events'
 
 // The settings, by category: the window shows one at a time (a sidebar on wide screens, a list then a page on phones)
 const SETTINGS_CATEGORIES = [
@@ -64,11 +61,16 @@ const systemConfigName = 'system'
 export default {
   name: 'TopBar',
   components: {
-    AtrioUpdate,
     PushAlerts,
     SettingsBackup,
     BackupKey,
-    UnusedImages,
+    SettingsAppearance,
+    SettingsDashboard,
+    SettingsNetwork,
+    SettingsSearch,
+    SettingsStorage,
+    SettingsSystem,
+    SettingsUpdates,
     AccountPanel,
     PowerScreen,
   },
@@ -81,10 +83,6 @@ export default {
   data() {
     return {
       timer: 0,
-      greetingPrefs,
-      greetingDefault: GREETING_DEFAULT,
-      layoutPrefs,
-      consolePrefs,
       // Atrio settings and account panels
       settingsOpen: false,
       // The category shown; none on phones, where the list of categories is the first page
@@ -104,34 +102,12 @@ export default {
         existing_apps_switch: true,
         rss_switch: false,
       },
-      rss_switch: false,
       updateInfo: {
         current_version: '0',
         need_update: false,
         version: Object,
       },
-      isUpdating: false,
-      latestText: 'Currently at the latest version',
-      updateText: 'A new version is available!',
-
-      port: '',
-      autoUsbMount: false,
       deviceModel: '',
-      // Language Sets
-      languages: Object.entries(messages).map(([key, value]) => ({
-        lang: key,
-        name: value.lang_name,
-      })),
-      // Search Engine Sets
-      searchEngines: [
-        { url: 'https://duckduckgo.com/?q=', name: 'DuckDuckGo' },
-        { url: 'https://www.google.com/search?q=', name: 'Google' },
-        { url: 'https://www.bing.com/search?q=', name: 'Bing' },
-        { url: 'https://www.startpage.com/do/search?cat=web&pl=chrome&query=', name: 'StartPage' },
-        { url: 'https://search.brave.com/search?source=web&q=', name: 'Brave' },
-      ],
-      restart: 'Restart',
-      shutdown: 'Shutdown',
       showPower: false,
       powerKind: 'restart',
     }
@@ -203,7 +179,6 @@ export default {
     },
     'barData.rss_switch': {
       handler(val, oldValue) {
-        this.rss_switch = val
         this.$store.commit('SET_RSS_SWITCH', val)
         if (val === oldValue || val === undefined) {
           return
@@ -226,8 +201,6 @@ export default {
   },
   created() {
     this.barData = this.initBarData
-    // this.getConfig();
-    this.getPort()
   },
   mounted() {
     this.checkVersion()
@@ -235,7 +208,6 @@ export default {
     this.$EventBus.$on('atrio:open-settings', this.openSettings)
     window.addEventListener('keydown', this.onSettingsKey)
     this.getUserInfo()
-    this.getUsbStatus()
     this.getHardwareInfo()
   },
 
@@ -246,11 +218,6 @@ export default {
     window.removeEventListener('keydown', this.onSettingsKey)
   },
   methods: {
-    setGreetingSize,
-    setGreetingVisible,
-    setGreetingText,
-    setLayoutWidth,
-    setConsoleView,
     /*************************************************
 		 * PART 0  Common
 		 **************************************************/
@@ -264,6 +231,11 @@ export default {
       if (saveRes.data.success === 200) {
         this.barData = saveRes.data.data
       }
+    },
+    // A change from a category (settings/categories/): the watchers above pass it on, then it is saved
+    saveBar(patch) {
+      Object.assign(this.barData, patch)
+      this.saveData()
     },
 
     /**
@@ -317,9 +289,6 @@ export default {
     closeSettings(giveFocusBack = true) {
       if (!this.settingsOpen) return
       this.settingsOpen = false
-      // Restart and Shutdown ask again next time
-      this.restart = 'Restart'
-      this.shutdown = 'Shutdown'
       if (giveFocusBack !== false) this.$nextTick(() => restoreFocus(this.settingsReturnFocus))
     },
     onSettingsKey(event) {
@@ -357,36 +326,6 @@ export default {
       this.closeAccount()
       this.$EventBus.$emit('atrio:open-notifications')
     },
-    openHardware() {
-      this.closeSettings(false)
-      this.$EventBus.$emit('atrio:open-hardware')
-    },
-    // The operating system's updates and restart, in the hardware panel
-    openSystemUpdates() {
-      this.closeSettings(false)
-      this.$EventBus.$emit('atrio:open-hardware', 'updates')
-    },
-    openActivity() {
-      this.closeSettings(false)
-      this.$EventBus.$emit('atrio:open-activity')
-    },
-    openBackupCenter() {
-      this.closeSettings(false)
-      this.$EventBus.$emit('atrio:open-backup-center')
-    },
-    openFolderBackups() {
-      this.closeSettings(false)
-      this.$EventBus.$emit('atrio:open-folder-backups')
-    },
-    openTailscale() {
-      this.closeSettings(false)
-      this.$EventBus.$emit('atrio:open-tailscale')
-    },
-    openDiskUsage() {
-      this.closeSettings(false)
-      this.$EventBus.$emit('atrio:open-disk-usage')
-    },
-
     /**
      * @description: Show SideBar
      * @param {*}
@@ -411,86 +350,6 @@ export default {
       return lang
     },
 
-    /*************************************************
-		 * PART 1-3  Dashboard Setting - Web UI Port
-		 **************************************************/
-
-    /**
-     * @description: Get CasaOs WebUI port
-     * @return {*}
-     */
-    getPort() {
-      this.$api.sys.getServerPort().then((res) => {
-        if (res.data.success == 200) {
-          this.port = res.data.data
-        }
-      })
-    },
-
-    /**
-     * @description: Show Port panel
-     * @return {*}
-     */
-    showPortPanel() {
-      this.closeSettings(false)
-      this.$buefy.modal.open({
-        component: PortPanel,
-        hasModalCard: true,
-        customClass: 'account-modal',
-        trapFocus: true,
-        canCancel: ['escape'],
-        scroll: 'keep',
-        animation: 'zoom-in',
-        props: {
-          initPort: this.port,
-        },
-      })
-    },
-    showChangeWallpaperModal() {
-      this.$EventBus.$emit(events.SHOW_CHANGE_WALLPAPER_MODAL)
-      this.closeSettings(false)
-    },
-
-    /*************************************************
-		 * PART 1-4  Dashboard Setting - Auto USB Mount Switch
-		 **************************************************/
-    /**
-     * @description: Get Auto USB Mount State
-     * @return {*}
-     */
-    getUsbStatus() {
-      this.$api.sys.getUsbStatus().then((res) => {
-        if (res.data.success == 200) {
-          this.autoUsbMount = res.data.data === 'True'
-        }
-      })
-    },
-
-    /**
-     * @description: Enable or Disable USB Auto Mount
-     * @param {*}
-     * @return {*}
-     */
-    usbAutoMount() {
-      if (this.autoUsbMount) {
-        this.$messageBus('dashboardsetting_automountusb', true.toString())
-        this.$api.sys.toggleUsbAutoMount({ state: 'on' })
-        // Show
-        if (this.isRaspberryPi) {
-          this.$buefy.snackbar.open({
-            message: this.$t(
-              'Enabling this function may cause boot failures when the Raspberry Pi device is booted from USB',
-            ),
-            type: 'is-warning',
-            position: 'is-top',
-          })
-        }
-      }
-      else {
-        this.$messageBus('dashboardsetting_automountusb', false.toString())
-        this.$api.sys.toggleUsbAutoMount({ state: 'off' })
-      }
-    },
     /**
      * @description: Get Hardware Info etc. Board Info
      * @param {*}
@@ -521,25 +380,6 @@ export default {
             this.$messageBus('dashboardsetting_versionavailable_show', true.toString())
           }
         }
-      })
-    },
-
-    /**
-     * @description: Open Update Modal
-     * @return {*} void
-     */
-    showUpdateModal() {
-      this.$messageBus('dashboardsetting_versionupdate', true.toString())
-      this.$buefy.modal.open({
-        component: UpdateModal,
-        hasModalCard: true,
-        trapFocus: true,
-        canCancel: ['escape'],
-        scroll: 'keep',
-        animation: 'zoom-in',
-        props: {
-          changeLog: this.updateInfo.version.change_log,
-        },
       })
     },
 
@@ -586,36 +426,9 @@ export default {
       })
     },
 
-    rssConfirm() {
-      if (this.rss_switch == false) {
-        this.barData.rss_switch = false
-        return this.saveData()
-      }
-      this.$buefy.dialog.confirm({
-        title: this.$t('Show news feed from CasaOS Blog'),
-        message: this.$t(
-          'CasaOS dashboard will get the the latest news feed of https://blog.casaos.io via Internet, which might leave your visit records to the site. Do you accept?',
-        ),
-        type: 'is-dark',
-        confirmText: this.$t('Accept'),
-        cancelText: this.$t('Cancel'),
-        onConfirm: () => {
-          this.barData.rss_switch = true
-          this.saveData()
-        },
-        onCancel: () => {
-          this.barData.rss_switch = false
-          this.rss_switch = false
-        },
-      })
-    },
+    // Confirmed in Settings → System (SettingsSystem.vue)
     power(key) {
-      if (this[key.toLowerCase()] !== 'Are you sure?') {
-        this[key.toLowerCase()] = 'Are you sure?'
-        return
-      }
       this.closeSettings(false)
-      this[key.toLowerCase()] = key
       // The screen watches the server go down and come back, and reloads the page after a restart
       this.powerKind = key === 'Shutdown' ? 'shutdown' : 'restart'
       this.showPower = true
@@ -631,8 +444,6 @@ export default {
     resetPower() {
       clearInterval(this.powerTimer)
       this.showPower = false
-      this.restart = 'Restart'
-      this.shutdown = 'Shutdown'
     },
   },
 }
@@ -753,183 +564,13 @@ export default {
                 {{ $t('Settings') }}
               </button>
 
-              <section v-show="settingsCategory === 'appearance'" class="atrio-settings-section">
-                <h3>{{ $t('Appearance') }}</h3>
-                <div class="atrio-setting-row">
-                  <b-icon icon="language-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Language') }}</span>
-                  <b-select v-model="barData.lang" class="set-select" size="is-small" @update:model-value="saveData">
-                    <option v-for="lang in languages" :key="lang.lang" :value="lang.lang">
-                      {{ lang.name }}
-                    </option>
-                  </b-select>
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="wallpaper-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Wallpaper') }}</span>
-                  <button class="atrio-button is-small" type="button" @click="showChangeWallpaperModal">
-                    {{ $t('Change') }}
-                  </button>
-                </div>
-              </section>
-
-              <section v-show="settingsCategory === 'search'" class="atrio-settings-section">
-                <h3>{{ $t('Web search') }}</h3>
-                <div class="atrio-setting-row">
-                  <b-icon icon="show-search-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Web search in the search') }}</span>
-                  <b-switch v-model="barData.search_switch" class="mr-0" @update:model-value="saveData" />
-                </div>
-                <div v-if="barData.search_switch" class="atrio-setting-row">
-                  <b-icon icon="search-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Search Engine') }}</span>
-                  <b-select v-model="barData.search_engine" class="set-select" size="is-small" @update:model-value="saveData">
-                    <option v-for="item in searchEngines" :key="item.name" :value="item.url">
-                      {{ item.name }}
-                    </option>
-                  </b-select>
-                </div>
-              </section>
-
-              <section v-show="settingsCategory === 'dashboard'" class="atrio-settings-section">
-                <h3>{{ $t('Dashboard') }}</h3>
-                <div class="atrio-setting-row">
-                  <b-icon icon="format-size" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Greeting') }}</span>
-                  <b-switch :model-value="greetingPrefs.visible" class="mr-0" @update:model-value="setGreetingVisible" />
-                </div>
-                <div v-if="greetingPrefs.visible" class="atrio-setting-row atrio-setting-slider">
-                  <span aria-hidden="true" class="atrio-slider-end is-small-a">a</span>
-                  <input
-                    :aria-label="$t('Greeting size')" :value="greetingPrefs.size" max="100" min="0" step="1" type="range"
-                    @dblclick="setGreetingSize(greetingDefault)" @input="setGreetingSize($event.target.value)"
-                  >
-                  <span aria-hidden="true" class="atrio-slider-end is-large-a">A</span>
-                </div>
-                <div v-if="greetingPrefs.visible" class="atrio-setting-row">
-                  <b-icon icon="text" pack="mdi" size="is-20" />
-                  <span id="atrio-greeting-text-label" class="atrio-setting-label">
-                    {{ $t('Greeting text') }}
-                    <!-- {name} stays as it is: it is what the user types, not a value to fill in -->
-                    <small class="atrio-setting-note">{{ $t('Greeting text hint', { name: '{name}' }) }}</small>
-                  </span>
-                </div>
-                <!-- On a row of its own, like the size slider: next to the label it would be too narrow on a phone -->
-                <div v-if="greetingPrefs.visible" class="atrio-setting-row atrio-setting-slider">
-                  <input
-                    :placeholder="$t('Greeting text placeholder', { name: '{name}' })" :value="greetingPrefs.customText"
-                    aria-labelledby="atrio-greeting-text-label" class="atrio-setting-input" maxlength="120" type="text"
-                    @input="setGreetingText($event.target.value)"
-                  >
-                </div>
-                <div class="atrio-setting-row is-hidden-touch">
-                  <b-icon icon="arrow-expand-horizontal" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">
-                    {{ $t('Width') }}
-                    <small class="atrio-setting-note">{{ $t('On large screens') }}</small>
-                  </span>
-                </div>
-                <div class="atrio-setting-row atrio-setting-slider is-hidden-touch">
-                  <b-icon aria-hidden="true" class="atrio-slider-end" icon="arrow-collapse-horizontal" pack="mdi" size="is-16" />
-                  <input
-                    :aria-label="$t('Width')" :value="layoutPrefs.width" max="100" min="0" step="1" type="range"
-                    @dblclick="setLayoutWidth(0)" @input="setLayoutWidth($event.target.value)"
-                  >
-                  <b-icon aria-hidden="true" class="atrio-slider-end" icon="arrow-expand-horizontal" pack="mdi" size="is-20" />
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="console" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Terminal icon opens') }}</span>
-                  <b-select :model-value="consolePrefs.view" class="set-select" size="is-small" @update:model-value="setConsoleView">
-                    <option value="logs">{{ $t('Logs') }}</option>
-                    <option value="terminal">{{ $t('Terminal') }}</option>
-                  </b-select>
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="display-applications-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Show Recommended Apps') }}</span>
-                  <b-switch v-model="barData.recommend_switch" class="mr-0" @update:model-value="saveData" />
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="news-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Show news feed from CasaOS Blog') }}</span>
-                  <b-switch v-model="rss_switch" :native-value="barData.rss_switch" class="mr-0" @update:model-value="rssConfirm" />
-                </div>
-                <div v-if="$store.state.notImportList.length > 0" class="atrio-setting-row">
-                  <b-icon icon="docker-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Show other Docker container app(s)') }}</span>
-                  <b-switch v-model="barData.existing_apps_switch" class="mr-0" @update:model-value="saveData" />
-                </div>
-              </section>
-
-              <section v-show="settingsCategory === 'network'" class="atrio-settings-section">
-                <h3>{{ $t('Network') }}</h3>
-                <div class="atrio-setting-row">
-                  <b-icon icon="port-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('WebUI Port') }}</span>
-                  <span class="atrio-setting-value">{{ port }}</span>
-                  <button class="atrio-button is-small" type="button" @click="showPortPanel">
-                    {{ $t('Change') }}
-                  </button>
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="vpn" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">
-                    {{ $t('Remote access') }}
-                    <small class="atrio-setting-note">{{ $t('Reach this server from anywhere with Tailscale') }}</small>
-                  </span>
-                  <button class="atrio-button is-small" type="button" @click="openTailscale">
-                    {{ $t('Open') }}
-                  </button>
-                </div>
-              </section>
-
-              <section v-show="settingsCategory === 'storage'" class="atrio-settings-section">
-                <h3>{{ $t('Storage') }}</h3>
-                <div class="atrio-setting-row">
-                  <b-icon icon="usb-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">
-                    {{ $t('Automount USB Drive') }}
-                    <small v-if="isRaspberryPi" class="atrio-setting-note">
-                      {{ $t('Enabling this function may cause boot failures when the Raspberry Pi device is booted from USB') }}
-                    </small>
-                  </span>
-                  <b-switch v-model="autoUsbMount" class="mr-0" @update:model-value="usbAutoMount" />
-                </div>
-                <UnusedImages />
-                <div class="atrio-setting-row">
-                  <b-icon icon="chart-donut" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">
-                    {{ $t('What fills the disk') }}
-                    <small class="atrio-setting-note">{{ $t('What takes the space on each disk, and what can be cleaned up safely') }}</small>
-                  </span>
-                  <button class="atrio-button is-small" type="button" @click="openDiskUsage">
-                    {{ $t('Open') }}
-                  </button>
-                </div>
-              </section>
-
-              <section v-show="settingsCategory === 'updates'" class="atrio-settings-section">
-                <h3>{{ $t('Updates') }}</h3>
-                <div class="atrio-setting-row is-update">
-                  <b-icon icon="update-outline" pack="casa" size="is-20" />
-                  <span class="atrio-setting-label">
-                    <span :class="{ 'update-text-dot': updateInfo.need_update }">CasaOS</span>
-                    <small class="atrio-setting-note">
-                      <template v-if="!updateInfo.need_update">
-                        {{ $t(latestText) }}
-                        <b-icon custom-size="mdi-16px" icon="check" type="is-success" />
-                      </template>
-                      <template v-else>{{ $t(updateText) }}</template>
-                    </small>
-                  </span>
-                  <span class="atrio-setting-value">v{{ updateInfo.current_version }}</span>
-                  <button v-if="updateInfo.need_update" class="atrio-button is-small is-primary" type="button" @click="showUpdateModal">
-                    {{ $t('Update') }}
-                  </button>
-                </div>
-                <AtrioUpdate />
-              </section>
+              <!-- One component per category (settings/categories/): `leave` closes the window for a panel they open -->
+              <SettingsAppearance v-show="settingsCategory === 'appearance'" :bar-data="barData" @leave="closeSettings(false)" @save="saveBar" />
+              <SettingsSearch v-show="settingsCategory === 'search'" :bar-data="barData" @save="saveBar" />
+              <SettingsDashboard v-show="settingsCategory === 'dashboard'" :bar-data="barData" @save="saveBar" />
+              <SettingsNetwork v-show="settingsCategory === 'network'" @leave="closeSettings(false)" />
+              <SettingsStorage v-show="settingsCategory === 'storage'" :raspberry-pi="isRaspberryPi" @leave="closeSettings(false)" />
+              <SettingsUpdates v-show="settingsCategory === 'updates'" :update-info="updateInfo" />
 
               <PushAlerts v-show="settingsCategory === 'alerts'" />
 
@@ -937,66 +578,7 @@ export default {
 
               <BackupKey v-show="settingsCategory === 'file'" />
 
-              <section v-show="settingsCategory === 'system'" class="atrio-settings-section">
-                <h3>{{ $t('System') }}</h3>
-                <div class="atrio-setting-row">
-                  <b-icon icon="chip" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">{{ $t('Hardware details') }}</span>
-                  <button class="atrio-button is-small" type="button" @click="openHardware">
-                    {{ $t('Open') }}
-                  </button>
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="package-up" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">
-                    {{ $t('System updates') }}
-                    <small class="atrio-setting-note">{{ $t('Updates of the operating system and whether a restart is needed') }}</small>
-                  </span>
-                  <button class="atrio-button is-small" type="button" @click="openSystemUpdates">
-                    {{ $t('Open') }}
-                  </button>
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="shield-check-outline" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">
-                    {{ $t('Backup center') }}
-                    <small class="atrio-setting-note">{{ $t('Every app and folder, what is protected and the space the backups use') }}</small>
-                  </span>
-                  <button class="atrio-button is-small" type="button" @click="openBackupCenter">
-                    {{ $t('Open') }}
-                  </button>
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="folder-sync-outline" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">
-                    {{ $t('Folder backups') }}
-                    <small class="atrio-setting-note">{{ $t('Documents, photos and other folders, by hand or on a schedule') }}</small>
-                  </span>
-                  <button class="atrio-button is-small" type="button" @click="openFolderBackups">
-                    {{ $t('Open') }}
-                  </button>
-                </div>
-                <div class="atrio-setting-row">
-                  <b-icon icon="history" pack="mdi" size="is-20" />
-                  <span class="atrio-setting-label">
-                    {{ $t('Activity') }}
-                    <small class="atrio-setting-note">{{ $t('Installs, updates, backups and restores') }}</small>
-                  </span>
-                  <button class="atrio-button is-small" type="button" @click="openActivity">
-                    {{ $t('Open') }}
-                  </button>
-                </div>
-                <div class="atrio-settings-power">
-                  <button class="atrio-button" type="button" @click="power('Restart')">
-                    <b-icon icon="restart-outline" pack="casa" size="is-16" />
-                    {{ $t(restart) }}
-                  </button>
-                  <button class="atrio-button is-danger" type="button" @click="power('Shutdown')">
-                    <b-icon icon="shutdown-outline" pack="casa" size="is-16" />
-                    {{ $t(shutdown) }}
-                  </button>
-                </div>
-              </section>
+              <SettingsSystem v-show="settingsCategory === 'system'" @leave="closeSettings(false)" @power="power" />
               </div>
               </div>
             </aside>
