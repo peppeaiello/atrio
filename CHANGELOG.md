@@ -27,6 +27,11 @@ What changes in each Atrio release. The section for a version is also the text o
 
 **Fixed**
 
+- **Errors in Activity can be marked as seen.** The Server app counted every error of the last 7 days as
+  something to look at, with no way to clear it. Its Activity page now has **Mark as seen**: the errors stay in the
+  list but no longer count, and a new one counts again. It is kept for your account, on every browser.
+- Apps with no automatic backup are no longer counted as something to look at in the Server app: the Backup center
+  card still says how many apps a schedule protects.
 - Chrome no longer translates Atrio on its own into the language it is already in: the page now says its language,
   and app names and folder paths are never translated (one reader saw "essere" in place of an app's name).
 

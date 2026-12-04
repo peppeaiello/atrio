@@ -1,7 +1,7 @@
 // The Server app (src/plugins/serverHub.js), run with Node: pnpm test:ui
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { activityCard, backupLevel, backupsCard, backupState, byBackupState, folderRows, foldersCard, hardwareCard, hubSummary, parseActivity, updatesCard } from '../../src/plugins/serverHub.js'
+import { activityCard, latestError, backupLevel, backupsCard, backupState, byBackupState, folderRows, foldersCard, hardwareCard, hubSummary, parseActivity, updatesCard } from '../../src/plugins/serverHub.js'
 
 test('hardware: healthy disks say the hottest, a disk to replace is a danger, the UPS battery a warning', () => {
 	assert.deepEqual(hardwareCard([{ verdict: 'good', temp: '44' }, { verdict: 'good', temp: '38' }], null).note, { key: 'Disks healthy · hottest {temp} °C', values: { temp: 44 } })
@@ -19,11 +19,12 @@ test('updates: security first, then the restart; up to date when nothing waits',
 	assert.equal(updatesCard(null).level, '')
 })
 
-test('backups: a failed automatic backup or a missing folder is a danger, apps without a schedule a warning', () => {
+test('backups: a failed automatic backup or a missing folder is a danger, apps without a schedule only a note', () => {
 	const apps = [{ app: 'a', schedule: { last_error: 'x' } }, { app: 'b', schedule: null }]
 	assert.equal(backupsCard({ apps }, { folders: [] }).level, 'is-hot')
 	assert.equal(backupsCard({ apps, connected: false }, null).note.key, 'The backup folder is not connected')
-	assert.equal(backupsCard({ apps: [{ app: 'b', schedule: null }] }, null).level, 'is-warm')
+	assert.equal(backupsCard({ apps: [{ app: 'b', schedule: null }] }, null).level, '')
+	assert.equal(backupsCard({ apps: [{ app: 'a', schedule: {} }, { app: 'b' }] }, null).level, 'is-ok')
 	assert.deepEqual(backupsCard({ apps: [{ app: 'a', schedule: {} }, { app: 'b' }] }, null).note.values, { done: 1, total: 2 })
 })
 
@@ -39,6 +40,18 @@ test('activity: errors of the last week, else the latest entry', () => {
 	assert.equal(activityCard(log, now).level, 'is-warm')
 	assert.equal(activityCard('2026-11-01T10:00:00Z\tbackup\terror\ta\tx\n', now).level, 'is-ok')
 	assert.deepEqual(activityCard('2026-12-04T10:00:00Z\tbackup\tok\ta\t\n', now).note, { key: 'Latest: {time}', values: { time: '2026-12-04T10:00:00Z' } })
+})
+
+test('activity: errors marked as seen no longer count, newer ones do', () => {
+	const now = Date.parse('2026-12-04T12:00:00Z')
+	const log = '2026-12-01T10:00:00Z\tapp-down\terror\ta\tcrashed\n2026-12-03T10:00:00Z\tapp-down\terror\tb\tunhealthy\n2026-12-04T10:00:00Z\tbackup\tok\ta\t\n'
+	assert.equal(latestError(log), '2026-12-03T10:00:00Z')
+	assert.equal(latestError('2026-12-04T10:00:00Z\tbackup\tok\ta\t\n'), '')
+	assert.equal(latestError(null), '')
+	assert.deepEqual(activityCard(log, now).note, { key: '{count} errors in the last 7 days', values: { count: 2 } })
+	assert.equal(activityCard(log, now, '2026-12-03T10:00:00Z').level, 'is-ok')
+	assert.equal(activityCard(log, now, '2026-12-01T10:00:00Z').level, 'is-warm')
+	assert.equal(activityCard(log, now, 'not a time').level, 'is-warm')
 })
 
 test('the summary counts what asks for a look, and its level is the worst', () => {

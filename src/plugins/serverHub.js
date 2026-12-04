@@ -90,7 +90,8 @@ export function backupsCard(overview, folders) {
 		return card
 	}
 	const done = apps.filter((app) => app.schedule).length
-	card.level = apps.length && !done ? 'is-warm' : 'is-ok'
+	// Apps with no schedule are a choice, not something to look at: the note says it, without a colour
+	card.level = done ? 'is-ok' : ''
 	card.note = say('{done} of {total} apps protected by a schedule', { done, total: apps.length })
 	return card
 }
@@ -112,19 +113,36 @@ export function foldersCard(folders) {
 	return card
 }
 
-/** activity.log ("time<tab>action<tab>ok|error<tab>app<tab>detail" per line): errors of the last days, else the latest entry. */
-export function activityCard(text, now = Date.now()) {
+/**
+ * activity.log ("time<tab>action<tab>ok|error<tab>app<tab>detail" per line): errors of the last days, else the
+ * latest entry. Errors up to `seen` (the time of the latest one marked as seen, plugins/activitySeen.js) do not count.
+ */
+export function activityCard(text, now = Date.now(), seen = '') {
 	const card = { id: 'activity', icon: 'history', title: 'Activity', level: '', note: say('Installs, updates, backups and restores') }
 	if (typeof text !== 'string') return card
 	const lines = text.split('\n').filter(Boolean).map((line) => line.split('\t'))
 	if (!lines.length) return card
-	const since = now - ACTIVITY_DAYS * 86400 * 1000
-	const errors = lines.filter(([time, , state]) => state === 'error' && Date.parse(time) >= since).length
+	const errors = unseenErrors(lines, now, seen)
 	card.level = errors ? 'is-warm' : 'is-ok'
 	card.note = errors
 		? plural(errors, '1 error in the last 7 days', '{count} errors in the last 7 days')
 		: say('Latest: {time}', { time: lines[lines.length - 1][0] })
 	return card
+}
+
+const ACTIVITY_SINCE = (now) => now - ACTIVITY_DAYS * 86400 * 1000
+
+/** The errors of the last days after `seen`, from activity.log split in lines and fields. */
+function unseenErrors(lines, now, seen) {
+	const since = Math.max(ACTIVITY_SINCE(now), Date.parse(seen) + 1 || 0)
+	return lines.filter(([time, , state]) => state === 'error' && Date.parse(time) >= since).length
+}
+
+/** The time of the latest error in activity.log, to mark it and the older ones as seen ('' with none). */
+export function latestError(text) {
+	if (typeof text !== 'string') return ''
+	const errors = text.split('\n').filter(Boolean).map((line) => line.split('\t')).filter(([, , state]) => state === 'error')
+	return errors.length ? errors[errors.length - 1][0] : ''
 }
 
 /** Every card, in the order of the panel, and how many ask for a look. */

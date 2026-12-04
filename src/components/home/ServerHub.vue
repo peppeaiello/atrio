@@ -9,6 +9,7 @@ import { copyText } from '@/plugins/copyText'
 import { ice_i18n } from '@/mixins/base/common-i18n'
 import { backupRun } from '@/plugins/appBackup'
 import { loadHub } from '@/plugins/serverHubLoad'
+import { saveActivitySeen } from '@/plugins/activitySeen'
 import { openWithReturn } from '@/plugins/panelReturn'
 import { backupLevel, backupState, byBackupState, folderRows } from '@/plugins/serverHub'
 import { upsLevel, upsTitle } from '@/plugins/ups'
@@ -72,6 +73,8 @@ export default {
 			grid: [],
 			allPackages: false,
 			allActivity: false,
+			// Saving "mark as seen" for the errors in Activity
+			marking: false,
 			run: backupRun,
 		}
 	},
@@ -242,6 +245,18 @@ export default {
 		},
 		card(id) {
 			return this.hub?.cards.find((item) => item.id === id)
+		},
+		// The errors so far stay in the list, and no longer count as something to look at
+		async markSeen() {
+			if (this.marking || !this.raw.latestError) return
+			this.marking = true
+			try {
+				if (await saveActivitySeen(this.raw.latestError)) await this.load()
+				else this.$buefy.toast.open({ message: this.$t('Something went wrong'), type: 'is-danger' })
+			}
+			finally {
+				this.marking = false
+			}
 		},
 		text(note) {
 			if (!note) return ''
@@ -523,6 +538,12 @@ export default {
 
 								<!-- Activity: the same sentences as the Activity tab -->
 								<section v-if="current.id === 'activity'" class="atrio-settings-section">
+									<div v-if="card('activity')?.level === 'is-warm' && raw.latestError" class="atrio-hub-seen">
+										<span>{{ text(card('activity').note) }}</span>
+										<button :disabled="marking" class="atrio-button" type="button" @click="markSeen">
+											<span v-if="marking" class="atrio-update-spinner" />{{ $t('Mark as seen') }}
+										</button>
+									</div>
 									<h3>{{ $t('Latest') }}</h3>
 									<div v-for="row in activityRows" :key="row.key" :class="{ 'is-error': row.error }" class="atrio-setting-row atrio-hub-event">
 										<b-icon :icon="row.icon" pack="mdi" size="is-20" />
@@ -685,6 +706,20 @@ export default {
 		font-size: 0.75rem;
 		overflow-wrap: anywhere;
 	}
+}
+
+.atrio-hub-seen {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem 1rem;
+	margin-bottom: 1rem;
+	padding: 0.625rem 0.75rem;
+	border-radius: 0.75rem;
+	background: rgba(253, 230, 138, 0.08);
+	color: #fde68a;
+	font-size: 0.875rem;
 }
 
 .atrio-hub-link {

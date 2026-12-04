@@ -183,10 +183,22 @@ export default {
 				case 'tailscale': {
 					// "install", "up", or on an error "down: the reason"
 					const op = words[0].replace(/:$/, '')
+					// An app in HTTPS (serve-on <port>, serve-off)
+					if (op === 'serve-on' || op === 'serve-off') {
+						const app = this.title(event)
+						if (event.result === 'error') {
+							const reason = event.detail.includes(':') ? event.detail.slice(event.detail.indexOf(':') + 1).trim() : ''
+							const failed = op === 'serve-on' ? this.$t('{app} was not shared in HTTPS', { app }) : this.$t('{app} is still shared in HTTPS', { app })
+							return [failed, reason && this.$t(reason)].filter(Boolean).join(': ')
+						}
+						return op === 'serve-on'
+							? this.$t('{app} is shared in HTTPS on port {port}', { app, port: words[1] || '' })
+							: this.$t('{app} is no longer shared in HTTPS', { app })
+					}
 					if (event.result === 'error') {
 						const failed = { install: 'Tailscale was not installed', up: 'Tailscale was not turned on', down: 'Tailscale was not turned off', login: 'The Tailscale sign-in did not start', logout: 'Tailscale did not sign out' }[op]
 						const reason = event.detail.includes(':') ? event.detail.slice(event.detail.indexOf(':') + 1).trim() : ''
-						return failed ? [this.$t(failed), reason && this.$t(reason)].filter(Boolean).join(': ') : event.detail
+						return failed ? [this.$t(failed), reason && this.$t(reason)].filter(Boolean).join(': ') : this.$t(reason || event.detail)
 					}
 					const done = { install: 'Tailscale was installed', up: 'Tailscale was turned on', down: 'Tailscale was turned off', login: 'A Tailscale sign-in was started', logout: 'Signed out of Tailscale' }[op]
 					return done ? this.$t(done) : event.detail

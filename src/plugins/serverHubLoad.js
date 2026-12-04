@@ -5,7 +5,8 @@ import { isMissingFile } from '@/plugins/activity'
 import { backupsInstalled, loadFolderIndex, loadOverview } from '@/plugins/appBackup'
 import { parseOsUpdates } from '@/plugins/osUpdates'
 import { parseUps } from '@/plugins/ups'
-import { activityCard, backupsCard, foldersCard, hardwareCard, hubSummary, parseActivity, updatesCard } from '@/plugins/serverHub'
+import { activityCard, backupsCard, foldersCard, hardwareCard, hubSummary, latestError, parseActivity, updatesCard } from '@/plugins/serverHub'
+import { loadActivitySeen } from '@/plugins/activitySeen'
 
 const STATE = '/var/lib/casaos/atrio'
 
@@ -44,9 +45,9 @@ function parse(text) {
  * the file is missing or could not be read, which the pages say; `installed` is false without atrio-backup.
  */
 export async function loadHub() {
-	const [disks, updates, ups, activity, overview, folders, installed] = await Promise.all([
+	const [disks, updates, ups, activity, overview, folders, installed, seen] = await Promise.all([
 		read(`${STATE}/disks.json`), read(`${STATE}/os-updates.json`), read(`${STATE}/ups.json`), readActivity(),
-		loadOverview(), loadFolderIndex(), backupsInstalled(),
+		loadOverview(), loadFolderIndex(), backupsInstalled(), loadActivitySeen(),
 	])
 	const diskList = parse(disks)?.disks
 	const upsInfo = ups ? parseUps(ups) : null
@@ -56,13 +57,15 @@ export async function loadHub() {
 		updatesCard(updatesInfo),
 		backupsCard(overview, folders),
 		foldersCard(folders),
-		activityCard(activity),
+		activityCard(activity, Date.now(), seen),
 	]
 	const raw = {
 		disks: Array.isArray(diskList) ? diskList : null,
 		ups: upsInfo,
 		updates: updatesInfo,
 		activity: activity === null ? null : parseActivity(activity, 40),
+		// The latest error, to mark the errors as seen up to it
+		latestError: latestError(activity),
 		apps: Array.isArray(overview?.apps) ? overview.apps : null,
 		folders: Array.isArray(folders?.folders) ? folders.folders : null,
 		connected: overview?.connected !== false && folders?.connected !== false,

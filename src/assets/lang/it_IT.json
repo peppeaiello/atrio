@@ -1541,5 +1541,10 @@
   "The app does not answer on its port: start it and try again": "L'app non risponde sulla sua porta: avviala e riprova",
   "No free port was found for the app": "Non è stata trovata una porta libera per l'app",
   "Tailscale did not share the app": "Tailscale non ha condiviso l'app",
-  "Tailscale did not stop sharing the app": "Tailscale non ha smesso di condividere l'app"
+  "Tailscale did not stop sharing the app": "Tailscale non ha smesso di condividere l'app",
+  "Mark as seen": "Segna come visti",
+  "{app} was not shared in HTTPS": "{app} non è stata condivisa in HTTPS",
+  "{app} is still shared in HTTPS": "{app} è ancora condivisa in HTTPS",
+  "{app} is shared in HTTPS on port {port}": "{app} è condivisa in HTTPS sulla porta {port}",
+  "{app} is no longer shared in HTTPS": "{app} non è più condivisa in HTTPS"
 }
