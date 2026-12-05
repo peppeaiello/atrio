@@ -64,14 +64,6 @@ export default {
     CommandsInput,
     VueSlider,
   },
-  filters: {
-    duplexDisplay(val) {
-      if (!val) {
-        return 256
-      }
-      return (isNumber(val) && val) || (val && val.replace(/m/i, ''))
-    },
-  },
   props: {
     state: String,
     totalMemory: {
@@ -271,6 +263,12 @@ export default {
   },
 
   methods: {
+    duplexDisplay(val) {
+      if (!val) {
+        return 256
+      }
+      return (isNumber(val) && val) || (val && val.replace(/m/i, ''))
+    },
     goToSection(service, id) {
       const ref = this.$refs[`${service}-${id}`]
       const el = Array.isArray(ref) ? ref[0] : ref
@@ -972,7 +970,7 @@ export default {
               </b-select>
             </b-field>
             <b-field :label="$t('Memory Limit')" class="mb-5">
-              <VueSlider :max="totalMemory" :min="memory_min" class="mx-2" :marks="true" :data="markData" :model-value="$options.filters.duplexDisplay(service.deploy.resources.limits.memory)" @change="(v) => (service.deploy.resources.limits.memory = v)" />
+              <VueSlider :max="totalMemory" :min="memory_min" class="mx-2" :marks="true" :data="markData" :model-value="duplexDisplay(service.deploy.resources.limits.memory)" @change="(v) => (service.deploy.resources.limits.memory = v)" />
             </b-field>
             <b-field :label="$t('CPU Shares')">
               <b-select v-model="service.cpu_shares" :placeholder="$t('Select')" expanded>

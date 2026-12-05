@@ -36,6 +36,7 @@
 }
 
 .fade1-enter,
+.fade1-enter-from,
 .fade1-leave-to {
 	transform: scaleY(0.9);
 	opacity: 0;
@@ -58,12 +59,14 @@
 }
 
 .slide1-enter-to,
-.slide1-leave {
+.slide1-leave,
+.slide1-leave-from {
 	max-height: 464px;
 	overflow: hidden;
 }
 
 .slide1-enter,
+.slide1-enter-from,
 .slide1-leave-to {
 	overflow: hidden;
 	max-height: 0;
@@ -76,6 +79,7 @@
 }
 
 .c-zoom-in-enter,
+.c-zoom-in-enter-from,
 .c-zoom-in-leave-to {
 	transform: scale(0.95);
 	opacity: 0;
@@ -91,7 +95,8 @@
 	transition: all .3s !important;
 }
 
-.fade-transform-enter {
+.fade-transform-enter,
+.fade-transform-enter-from {
 	opacity: 0;
 	transform: translateX(2rem);
 }
@@ -111,6 +116,7 @@
 }
 
 .up-fade-enter,
+.up-fade-enter-from,
 .up-fade-leave-to {
 	transform: translateY(50px);
 	opacity: 0;
@@ -122,8 +128,9 @@
 }
 
 .fade-enter,
+.fade-enter-from,
 .fade-leave-to
-	
+
 	/* .fade-leave-active below version 2.1.8 */
 {
 	opacity: 0;
@@ -138,6 +145,7 @@
 }
 
 .slide-fade-enter,
+.slide-fade-enter-from,
 .slide-fade-leave-to
 	
 	/* .slide-fade-leave-active for below version 2.1.8 */

@@ -56,7 +56,7 @@
 				</div>
 			</div>
 		</div>
-		<b-progress :type="usePercent | getProgressType" :value="usePercent" class="ml-5 mr-5"
+		<b-progress :type="getProgressType(usePercent)" :value="usePercent" class="ml-5 mr-5"
 					size="is-small"></b-progress>
 	</div>
 </template>

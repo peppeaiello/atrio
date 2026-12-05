@@ -45,7 +45,7 @@
 							</div>
 						</div>
 						<!-- A missing value would make Buefy draw an endless animated bar: no bar instead -->
-						<b-progress v-if="totalSize > 0" :type="totalPercent | getProgressType" :value="totalPercent" class="mt-2"
+						<b-progress v-if="totalSize > 0" :type="getProgressType(totalPercent)" :value="totalPercent" class="mt-2"
 							size="is-small"></b-progress>
 						<!-- Atrio: each disk's model, temperature and wear; opens the disks in the hardware panel -->
 						<button v-for="disk in smart.slice(0, 3)" :key="disk.device" :title="$t('Disk health details')" class="atrio-disk-row" type="button" @click="openDisks">
@@ -80,7 +80,7 @@
 								</p>
 							</div>
 						</div>
-						<b-progress v-if="item.size > 0" :type="usedPercent(item.size, item.avail) | getProgressType"
+						<b-progress v-if="item.size > 0" :type="getProgressType(usedPercent(item.size, item.avail))"
 							:value="usedPercent(item.size, item.avail)" class="mt-2"
 							size="is-small"></b-progress>
 					</div>

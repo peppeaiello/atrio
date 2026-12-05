@@ -1189,7 +1189,7 @@ export default {
     },
   },
 
-  destroyed() {
+  unmounted() {
     window.removeEventListener('resize', this.setCSSVHVar)
     clearInterval(this.timer)
   },
@@ -1258,7 +1258,7 @@ export default {
           class="close-button"
           icon="close-outline"
           pack="casa"
-          @click.native="
+          @click="
             $emit('close');
             $messageBus('appstore_close');
           "
@@ -1345,10 +1345,10 @@ export default {
             v-if="currentSlide < 2"
             class="is-flex is-align-items-center modal-close-container modal-close-container-line"
           >
-            <b-icon class="close-button" icon="close-outline" pack="casa" @click.native="$emit('close')" />
+            <b-icon class="close-button" icon="close-outline" pack="casa" @click="$emit('close')" />
           </div>
           <div v-else-if="currentSlide === 2" class="is-flex is-align-items-center">
-            <b-icon class="close-button" icon="close-outline" pack="casa" @click.native="$emit('close')" />
+            <b-icon class="close-button" icon="close-outline" pack="casa" @click="$emit('close')" />
           </div>
         </div>
       </header>

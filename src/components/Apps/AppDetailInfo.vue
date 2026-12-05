@@ -1,4 +1,5 @@
 <script>
+import { h } from 'vue'
 import VMdEditor from '@kangc/v-md-editor'
 import { Swiper, SwiperSlide } from '@/components/base/Swiper'
 import YAML from 'yaml'
@@ -104,12 +105,12 @@ export default {
       return tempO.font
     },
     zoomScreenshot(img) {
-      const customVNode = this.$createElement(
+      const customVNode = h(
         'div',
         {
           class: 'modal-content',
         },
-        [this.$createElement('img', { attrs: { src: img } })],
+        [h('img', { src: img })],
       )
 
       this.$buefy.modal.open({
@@ -287,7 +288,7 @@ export default {
                 class="border-8 is-clickable"
                 placeholder
                 ratio="16by9"
-                @click.native="zoomScreenshot(item)"
+                @click="zoomScreenshot(item)"
               />
             </div>
           </SwiperSlide>

@@ -376,12 +376,6 @@ export const mixin = {
 			}
 		},
 
-	},
-
-
-	filters: {
-		renderSize,
-
 		toFahrenheit: function (value) {
 			return (32 + value * 1.8).toFixed(1);
 		},
@@ -431,5 +425,5 @@ export const mixin = {
 			return item.is_dir ? "folder-icon" : "files-icon"
 		},
 
-	}
+	},
 }

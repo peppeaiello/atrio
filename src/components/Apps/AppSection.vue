@@ -386,7 +386,7 @@ export default {
 		this.loadUpdates()
 		this.updatesTimer = setInterval(this.loadUpdates, UPDATES_MS)
 	},
-	beforeDestroy () {
+	beforeUnmount () {
 		this.$EventBus.$off(events.OPEN_APP_STORE_AND_GOTO_SYNCTHING, this.openSyncthingStore)
 		this.$EventBus.$off(events.RELOAD_APP_LIST, this.getList)
 		this.$EventBus.$off('atrio:refresh-apps', this.refreshApps)
