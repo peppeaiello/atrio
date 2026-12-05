@@ -113,6 +113,16 @@ request ACTION=verify APP=atrio JOB="$job"
 check "the snapshots check fine" has "$ATRIO_STATE/backup-checks.json" "\"@folders/$job/$first\":{"
 check "all of them" is "$(grep -o '"result":"ok"' "$ATRIO_STATE/backup-checks.json" | wc -l)" "$(infos)"
 check "a quarter of the data at a time" is "$(cat "$ATRIO_STATE"/restic-check-*)" 2
+# A good check, then the list of snapshots cannot be read (a share that drops): nothing is called damaged
+mv "$SB/lib/restic" "$SB/lib/restic.real"
+printf '#!/bin/sh\n[ "$1" = snapshots ] && exit 1\nexec "%s" "$@"\n' "$SB/lib/restic.real" > "$SB/lib/restic"
+chmod 755 "$SB/lib/restic"
+cp "$SB/lib/restic.sum" "$SB/lib/restic.sum.real"
+printf '%s %s\n' "$ATRIO_RESTIC_SHA256" "$(sha256sum < "$SB/lib/restic" | cut -d' ' -f1)" > "$SB/lib/restic.sum"
+request ACTION=verify APP=atrio JOB="$job"
+check "snapshots that cannot be listed are not called damaged" is "$(grep -o '"result":"damaged"' "$ATRIO_STATE/backup-checks.json" | wc -l)" 0
+mv -f "$SB/lib/restic.real" "$SB/lib/restic"
+mv -f "$SB/lib/restic.sum.real" "$SB/lib/restic.sum"
 
 # --- The schedule keeps its number, and frees the space of the others
 run_due() {

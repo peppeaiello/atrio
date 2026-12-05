@@ -2518,7 +2518,7 @@ declare -A STORE_RESULT=() STORE_SNAPS=()
 # Checks a restic store once per run: its structure, and a quarter of its data, a different quarter each
 # time, so all of it is read in four weekly rounds (on a share or a cloud too, the pace of the archives)
 check_store() {
-	local store="$1" mark part code result=ok why=""
+	local store="$1" mark part code result=ok why="" snaps=""
 	[ -z "${STORE_RESULT["$store"]+x}" ] || return 0
 	mark="$STATE/restic-check-$(printf '%s' "$store" | md5sum | cut -c1-12)"
 	part=$(cat "$mark" 2>/dev/null)
@@ -2541,8 +2541,13 @@ check_store() {
 			fi
 			;;
 	esac
+	# A list that cannot be read (the folder stopped answering after the check) says nothing about the backups
+	if [ "$result" = ok ] && ! snaps=$(RESTIC_LIMIT=600 restic_in "$store" snapshots --json --no-lock 2>/dev/null); then
+		result=unreachable
+		why="The backup folder is too slow or not answering"
+	fi
 	STORE_RESULT["$store"]="$result"$'\t'"$why"
-	STORE_SNAPS["$store"]=$(RESTIC_LIMIT=600 restic_in "$store" snapshots --json --no-lock 2>/dev/null | grep -o '"id":"[0-9a-f]\{64\}"' | cut -d'"' -f4)
+	STORE_SNAPS["$store"]=$(printf '%s' "$snaps" | grep -o '"id":"[0-9a-f]\{64\}"' | cut -d'"' -f4)
 }
 
 # A restic backup: its signed .info file, then its store and that the snapshot is in it. $1: the .info
