@@ -80,6 +80,12 @@ export default {
       this.checkStep(this.$refs.ob1).then(async (valid) => {
         if (valid) {
           let listLinkApp = await this.getLinkAppList()
+          // A new link never takes the place of another one with the same name
+          if (!this.linkName && listLinkApp.some((item) => item.name === this.name)) {
+            this.isLoading = false
+            this.$buefy.toast.open({ message: this.$t('A link with this name is already on the dashboard: choose another name.'), type: 'is-warning' })
+            return
+          }
           if (!listLinkApp.find((item) => {
             if (item.name === this.name) {
               item.hostname = this.hostname

@@ -2,6 +2,26 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## 0.1.38 — 2026-12-05
+
+A release of fixes only, out of the weekly rhythm because of the first one.
+
+**Fixed**
+
+- **Copying or moving onto itself no longer deletes files.** In Files, "Copy to…" opens on the current folder, and
+  with "If an item already exists: Replace it" CasaOS first removes what is already there, which was the item itself:
+  a file was deleted, and a folder lost every file inside it. The folder picker now refuses a folder that already
+  holds one of the items, for copying and moving, and Atrio never sends such a request.
+- **Updating to a release older than a month no longer leaves a blank page.** The updater kept the files of the
+  previous version for 30 days and removed older ones, by their date, which also removed the new release's own
+  files when it had been built more than a month before. Only the previous version's files are cleaned up now.
+- **A disk that gets worse is always reported.** When the push service could not be reached at that moment, the
+  alert that a disk may fail soon was never sent again; it is now tried again at the next check, like the others.
+- **Logging in again in the same tab works for good.** After a session expired, logging in again without reloading
+  the page left Atrio unable to renew the session: hours later every request hung, with no message.
+- **A new external link no longer replaces another one with the same name.** Adding a link named like one already
+  on the dashboard changed the old link's address; it now asks for another name.
+
 ## 0.1.37 — 2026-12-04
 
 **New**

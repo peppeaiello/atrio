@@ -310,9 +310,13 @@ write_status running "Installing Atrio $latest"
 
 # Keep the previous build's assets for a while: browsers that still have the old index.html
 # cached (the CasaOS gateway answers 304 to it) can load, then reload into the new version.
+# Only the old build's files from the last 30 days come along: the release's own files keep the time
+# they were built, so a release older than a month must not lose them here.
 if [ -d "$WWW/assets" ]; then
-	cp -a -n "$WWW/assets/." "$TMP/www/assets/" 2>/dev/null || true
-	find "$TMP/www/assets" -type f -mtime +30 -delete
+	find "$WWW/assets" -type f ! -mtime +30 -printf '%P\0' 2>/dev/null | while IFS= read -r -d '' file; do
+		[ -e "$TMP/www/assets/$file" ] && continue
+		mkdir -p "$(dirname "$TMP/www/assets/$file")" && cp -a "$WWW/assets/$file" "$TMP/www/assets/$file"
+	done || true
 fi
 # The user's own customisations survive updates
 for file in js/custom.js css/custom.css; do

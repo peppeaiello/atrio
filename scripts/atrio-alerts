@@ -499,8 +499,9 @@ read_disk() {
 	rank_old=$(case "$before" in watch) echo 1 ;; replace) echo 2 ;; *) echo 0 ;; esac)
 	if [ -n "$before" ] && [ "$rank_new" -gt "$rank_old" ]; then
 		log_activity disk-health error "" "$verdict $device $reasons"
-		if [ "${SEND_HEALTH:-1}" = 1 ]; then
-			send "$(text health_title)" "$(text "disk_$verdict" "$device ($(smart_get "$values" MODEL))")" "$([ "$verdict" = replace ] && echo 5 || echo 4)" "rotating_light"
+		# Not sent (the push service did not answer): the verdict of before stays, so the next check tries again
+		if [ "${SEND_HEALTH:-1}" = 1 ] && ! send "$(text health_title)" "$(text "disk_$verdict" "$device ($(smart_get "$values" MODEL))")" "$([ "$verdict" = replace ] && echo 5 || echo 4)" "rotating_light"; then
+			memory_set "$key" "$before"
 		fi
 	fi
 	# Only on the hourly check, so the points are evenly spaced

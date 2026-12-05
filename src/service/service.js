@@ -67,6 +67,10 @@ instance.interceptors.response.use(
 		const originalConfig = error?.config;
 		const refresh_token = localStorage.getItem("refresh_token")
 		if (originalConfig.url !== "/users/register" && error?.response?.status === 401) {
+			// The refresh itself was refused: the session is over, and the refresh below logs out
+			if (originalConfig.url === "/v1/users/refresh") {
+				return Promise.reject(error)
+			}
 			// Access Token was expired
 			if (!isRefreshing) {
 				isRefreshing = true
@@ -86,18 +90,20 @@ instance.interceptors.response.use(
 						isRefreshing = false
 						return tokenRes.data.data.access_token
 					} else {
-						logout()
+						throw new Error("The session could not be renewed")
 					}
 				}).then(token => {
 					requests.forEach(cb => cb(token))
 					requests = []
 				}).catch(error => {
+					// Ready for the next login in this tab: otherwise every later 401 would wait for a
+					// refresh that never comes
+					isRefreshing = false
+					requests = []
 					logout()
 					console.log(error);
 				})
 
-			} else if (originalConfig.url === "/v1/users/refresh" && error?.response?.status === 401) {
-				logout()
 			}
 			return new Promise(resolve => {
 				requests.push((token) => {

@@ -474,6 +474,11 @@ async function runTransfer(mode, sources, to, style) {
     notify(t('intoItself'), 'error')
     return false
   }
+  // Onto itself, "Replace it" would delete it (CasaOS removes the destination first): never sent
+  if (style === 'overwrite' && sources.some(s => parentPath(s.path) === to)) {
+    notify(t('alreadyHere'), 'error')
+    return false
+  }
   try {
     await transfer(mode, sources.map(s => s.path), to, style)
     notify(t('taskStarted'))

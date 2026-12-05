@@ -43,8 +43,10 @@ const crumbs = computed(() => {
 })
 
 const blocked = computed(() => props.sources.some(s => s.is_dir && isInside(dir.value, s.path)))
-const sameFolder = computed(() => props.sources.every(s => parentPath(s.path) === dir.value))
-const disabled = computed(() => blocked.value || (props.mode === 'move' && sameFolder.value) || !!error.value)
+// Something already in this folder: copied or moved onto itself, CasaOS deletes it with "Replace it"
+// (it removes the destination, which is the item itself, then has nothing left to copy)
+const alreadyHere = computed(() => props.sources.some(s => parentPath(s.path) === dir.value))
+const disabled = computed(() => blocked.value || alreadyHere.value || !!error.value)
 </script>
 
 <template>
@@ -95,6 +97,9 @@ const disabled = computed(() => blocked.value || (props.mode === 'move' && sameF
 
     <p v-if="blocked" class="note note--error">
       {{ $t('files.intoItself') }}
+    </p>
+    <p v-else-if="alreadyHere" class="note">
+      {{ $t('files.alreadyHere') }}
     </p>
 
     <template #actions>

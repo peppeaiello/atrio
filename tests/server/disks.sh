@@ -43,6 +43,13 @@ check "and it is logged" has "$ATRIO_STATE/activity.log" "disk-health	error		wat
 again
 check "the same verdict is not sent again" is "$(grep -c "first signs" "$FAKE_DOCKER/sent.log")" 1
 
+# The push service cannot be reached when the disk gets worse: the alert goes at the next check
+touch "$FAKE_DOCKER/push-fails"
+smart /dev/sda 197 3
+again
+rm -f "$FAKE_DOCKER/push-fails"
+again
+check "an alert refused by the push service is tried again at the next check" is "$(grep -c "may fail soon" "$FAKE_DOCKER/sent.log")" 2
 smart /dev/sda 197 3
 again
 check "pending sectors: replace it soon" is "$(disk /dev/sda verdict)" replace
@@ -56,12 +63,12 @@ sed 's/^SMART overall-health self-assessment test result: .*/SMART overall-healt
 again
 check "a disk that fails its own test" is "$(disk /dev/sdb verdict) $(disk /dev/sdb reasons)" "replace failed"
 
-check "a point each hour" is "$(grep -c 2345E6789ABC "$ATRIO_STATE/history-disks.tsv")" 6
+check "a point each hour" is "$(grep -c 2345E6789ABC "$ATRIO_STATE/history-disks.tsv")" 8
 check "with the temperature of that hour" is "$(tail -n 3 "$ATRIO_STATE/history-disks.tsv" | grep 2345E6789ABC | cut -f3)" 74
 # Points older than a week go
 sed -i "1s/^[0-9]*/$(($(date +%s) - 8 * 86400))/" "$ATRIO_STATE/history-disks.tsv"
 again
-check "a week of history is kept" is "$(grep -c 2345E6789ABC "$ATRIO_STATE/history-disks.tsv")" 6
+check "a week of history is kept" is "$(grep -c 2345E6789ABC "$ATRIO_STATE/history-disks.tsv")" 8
 
 # A sleeping disk is not woken up: it keeps the data of its last check
 rm "$FAKE_DOCKER/smart-sdb"

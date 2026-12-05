@@ -285,6 +285,7 @@
   "Create Folder": "Crea cartella",
   "Create File": "Crea file",
   "Add External Link/APP": "Aggiungi collegamento esterno",
+  "A link with this name is already on the dashboard: choose another name.": "Sulla dashboard c'è già un collegamento con questo nome: scegline un altro.",
   "Local URL,Public URL": "Un URL locale o un URL pubblico qui",
   "Eg: //192.168.1.1:5000 or https://www.google.com": "Per es.: //192.168.1.1:5000 o https://www.google.com",
   "App Name": "Titolo",
