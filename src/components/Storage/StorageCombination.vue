@@ -110,7 +110,8 @@ export default {
 		},
 
 		usePercent() {
-			return this.usage / this.totleSize * 100;
+			// No merged storage yet: 0, not 0 / 0
+			return this.totleSize ? this.usage / this.totleSize * 100 : 0;
 		},
 	},
 	methods: {
