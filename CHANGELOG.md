@@ -2,7 +2,7 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
-## Unreleased
+## 0.1.39 — 2026-12-08
 
 **New**
 
@@ -34,6 +34,14 @@ What changes in each Atrio release. The section for a version is also the text o
   card still says how many apps a schedule protects.
 - Chrome no longer translates Atrio on its own into the language it is already in: the page now says its language,
   and app names and folder paths are never translated (one reader saw "essere" in place of an app's name).
+- The storage manager no longer warns in the browser's console about an empty progress bar when no storage is merged.
+
+**Changed**
+
+- 157 more phrases in Simplified Chinese: Restore all apps, What fills the disk, the UPS, system updates, apps in HTTPS
+  and Mark as seen are now translated.
+- Leftovers of Vue 2 were removed from 32 files (unused code, old event and lifecycle names), one more step towards
+  leaving Vue's compatibility layer. Nothing should look different; tell us if something stopped responding.
 
 ## 0.1.38 — 2026-12-05
 

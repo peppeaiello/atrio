@@ -60,6 +60,7 @@ its respective owners.
   long ones every month at night, and a warning before a disk fails.
 - **Network detail**: which apps are downloading or uploading right now, and their totals over 24 hours.
 - **Tailscale** from the settings: turn it on, sign in with a link or a QR code, and reach Atrio from anywhere.
+  A switch gives any app a real HTTPS address inside your tailnet, never on the internet.
 - **App health**: a dot on the tile and an alert when an app stops answering.
 - **Notifications** for installs, updates, a disk almost full or unhealthy, and a hot processor, also as push
   alerts to your phone through ntfy, Gotify or Apprise, even when Atrio is closed, with quiet hours and your own
