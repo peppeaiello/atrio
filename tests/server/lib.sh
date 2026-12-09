@@ -67,6 +67,21 @@ json.dump(state, open(path, 'w'), indent=1)
 PY
 }
 
+# The real restic for the tests of backups made with it: ATRIO_TEST_RESTIC, ~/.local/share/atrio-test/restic,
+# or restic on the PATH. Puts it in Atrio's place as a release with a made-up hash had given it, and sets
+# REAL_RESTIC; fails (the caller skips its tests) when there is none.
+use_real_restic() {
+	REAL_RESTIC="${ATRIO_TEST_RESTIC:-}"
+	[ -n "$REAL_RESTIC" ] || { [ -x "$HOME/.local/share/atrio-test/restic" ] && REAL_RESTIC="$HOME/.local/share/atrio-test/restic"; }
+	[ -n "$REAL_RESTIC" ] || REAL_RESTIC=$(command -v restic 2>/dev/null)
+	[ -n "$REAL_RESTIC" ] && "$REAL_RESTIC" version >/dev/null 2>&1 || return 1
+	export ATRIO_RESTIC_SHA256=$(printf 'a%.0s' {1..64})
+	mkdir -p "$SB/lib"
+	cp "$REAL_RESTIC" "$SB/lib/restic"
+	printf '%s %s\n' "$ATRIO_RESTIC_SHA256" "$(sha256sum < "$SB/lib/restic" | cut -d' ' -f1)" > "$SB/lib/restic.sum"
+	rm -f "$ATRIO_STATE/restic-download-failed"
+}
+
 # Changes the fake docker's state with a line of Python on `state`
 docker_state() {
 	python3 - "$FAKE_DOCKER/state.json" "$1" <<'PY'

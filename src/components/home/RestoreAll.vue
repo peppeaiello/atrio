@@ -391,7 +391,7 @@ export default {
 											<img :src="icon(app.app)" alt="" class="atrio-center-app-icon" @error="$event.target.src = $asset('@/assets/img/app/default.svg')">
 											<span class="atrio-folders-name">
 												<strong translate="no">{{ title(app.app) }}</strong>
-												<small>{{ [$t('Backup of {time}', { time: when(app.time) }), renderSize(app.size), app.count > 1 ? $t('{count} backups', { count: app.count }) : ''].filter(Boolean).join(' · ') }}</small>
+												<small>{{ [$t('Backup of {time}', { time: when(app.time) }), renderSize(app.incremental ? app.bytes : app.size), app.count > 1 ? $t('{count} backups', { count: app.count }) : ''].filter(Boolean).join(' · ') }}</small>
 												<small v-if="app.installed" class="atrio-backups-offline">{{ $t('Installed here: ticked, it is replaced by its backup') }}</small>
 												<small v-if="keyText(app)" class="atrio-backups-damaged">{{ keyText(app) }}</small>
 											</span>

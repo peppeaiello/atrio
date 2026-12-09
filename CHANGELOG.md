@@ -2,6 +2,23 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**New**
+
+- **App backups save only what changed.** Like folder backups, they are now made with
+  [restic](https://restic.net): the first backup of an app holds its settings and the folders you chose, the next
+  ones only what changed. The app still stops while its backup runs, so that its databases are saved whole, but for
+  seconds instead of minutes, and a week of daily backups takes little more space than one. This also makes the
+  backup taken before every update fast for large apps. On a network folder or a cloud drive the backup is written
+  there directly, with no copy on the server first. Backups before an update and going back after one that does not
+  start, Restore all apps, the weekly check (a quarter of the data each time), deleting and another backup key all
+  work as before. App backups go to a restic store of their own next to the apps' folders in the backup folder, each
+  with a signed file that names its snapshot, and open without Atrio with restic and the key. Where restic cannot
+  be had, app backups stay full archives as before.
+- The full archives made before stay listed and restore as they did: a backup shows "Full archive" next to the
+  ones that saved only what changed, and the usual cleanup removes the automatic ones in time.
+
 ## 0.1.39 — 2026-12-08
 
 **New**

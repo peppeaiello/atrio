@@ -51,6 +51,7 @@ if [ -z "$real" ] || ! "$real" version >/dev/null 2>&1; then
 fi
 # The real program in Atrio's place, as a release with this (made up) hash had given it
 export ATRIO_RESTIC_SHA256=$(printf 'a%.0s' {1..64})
+mkdir -p "$SB/lib"
 cp "$real" "$SB/lib/restic"
 printf '%s %s\n' "$ATRIO_RESTIC_SHA256" "$(sha256sum < "$SB/lib/restic" | cut -d' ' -f1)" > "$SB/lib/restic.sum"
 key_store="restic-$(sha256sum < "$ATRIO_STATE/backup.key" | cut -c1-8)"

@@ -101,6 +101,13 @@ export default {
 	},
 	methods: {
 		renderSize,
+		// A backup that saved only what changed shows what it added; a full archive among them says so
+		backupSize(backup) {
+			if (backup.incremental)
+				return this.$t('{size} new', { size: renderSize(backup.size) })
+			const mixed = this.backups.some(other => other.incremental)
+			return mixed ? this.$t('Full archive, {size}', { size: renderSize(backup.size) }) : renderSize(backup.size)
+		},
 		applyIndex(index) {
 			this.index = index
 			if (!index) return
@@ -334,7 +341,7 @@ export default {
 					</label>
 					<button :disabled="busy || !planChanged || (plan.every !== 'off' && !plan.time)" class="atrio-button is-small" type="button" @click="savePlan">{{ $t('Save') }}</button>
 				</div>
-				<p v-if="plan.every !== 'off'" class="atrio-backups-note">{{ $t('At the server\'s time. They save the folders ticked above, stopping the app as a backup made by hand does, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.') }}</p>
+				<p v-if="plan.every !== 'off'" class="atrio-backups-note">{{ index?.incremental === false ? $t('At the server\'s time. They save the folders ticked above, stopping the app as a backup made by hand does, and the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.') : $t('At the server\'s time. They save the folders ticked above, stopping the app as a backup made by hand does. The first backup holds everything, the next ones only what changed, so the app stops for less time; the oldest automatic ones are deleted. A server that is off at that time makes the backup once it is back on.') }}</p>
 				<p v-if="schedule?.last_error" class="atrio-backups-error" role="alert">{{ $t('The automatic backup of {time} failed: {reason}', { time: when(schedule.last_time), reason: $t(schedule.last_error) }) }}</p>
 				<p v-else-if="schedule?.last_time" class="atrio-backups-note">{{ $t('Last automatic backup: {time}', { time: when(schedule.last_time) }) }}</p>
 			</template>
@@ -348,7 +355,7 @@ export default {
 				<li v-for="backup in backups" :key="`${backup.dest}/${backup.id}`" :class="{ 'is-unavailable': !isAvailable(backup) }">
 					<div>
 						<strong>{{ when(backup.time) }}</strong>
-						<small>{{ [reason(backup), renderSize(backup.size), backup.images].filter(Boolean).join(' · ') }}</small>
+						<small>{{ [reason(backup), backupSize(backup), backup.images].filter(Boolean).join(' · ') }}</small>
 						<small v-if="elsewhere(backup)" class="is-mono">{{ $t('In {folder}', { folder: backup.dest }) }}</small>
 						<small v-if="checkText(backup)" :class="{ 'atrio-backups-damaged': isDamaged(backup) }">{{ checkText(backup) }}</small>
 						<small v-if="!isAvailable(backup)" class="atrio-backups-offline">{{ $t('Not connected: connect it to restore this backup') }}</small>
@@ -379,7 +386,7 @@ export default {
 			/>
 
 			<p v-if="index?.same_disk" class="atrio-backups-note">{{ $t('This folder is on the same disk as your apps: backups protect from mistakes and bad updates, not from a broken disk. Use a folder on another disk to be safe.') }}</p>
-			<p v-if="index?.remote" class="atrio-backups-note">{{ $t('Network folder or cloud drive: the app restarts first and the backup is sent afterwards, so it needs the same space free on this server for a while.') }}</p>
+			<p v-if="index?.remote" class="atrio-backups-note">{{ index.incremental === false ? $t('Network folder or cloud drive: the app restarts first and the backup is sent afterwards, so it needs the same space free on this server for a while.') : $t('Network folder or cloud drive: backups are written there directly, and only what changed is sent.') }}</p>
 			<p v-if="index && connected" class="atrio-backups-note">{{ $t('Free space: {size}', { size: renderSize(index.free) }) }}</p>
 
 			<h4>{{ $t('Backup key') }}</h4>
