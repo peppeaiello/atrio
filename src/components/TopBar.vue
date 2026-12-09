@@ -363,8 +363,8 @@ export default {
     getHardwareInfo() {
       this.$api.sys.hardwareInfo().then((res) => {
         if (res.data.success == 200) {
-          this.deviceModel = res.data.data.drive_model
-          localStorage.setItem('arch', res.data.data.arch || '')
+          this.deviceModel = res.data.data?.drive_model || ''
+          localStorage.setItem('arch', res.data.data?.arch || '')
         }
       })
     },

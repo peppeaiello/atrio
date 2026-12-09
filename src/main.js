@@ -70,6 +70,15 @@ const app = createApp(App)
 app.use(router)
 app.use(store)
 app.use(i18n)
+// vue-i18n takes a component's $t away when it unmounts, so text made after an await (an error that comes
+// back once its panel is closed) threw "this.$t is not a function". Give it back, from the global messages.
+app.mixin({
+	unmounted() {
+		this.$t = (...args) => i18n.global.t(...args)
+		this.$tc = (...args) => i18n.global.tc(...args)
+		this.$te = (...args) => i18n.global.te(...args)
+	},
+})
 // The page says its language, so Chrome does not translate a page that is already in the reader's one
 watch(() => i18n.global.locale, (locale) => {
 	document.documentElement.lang = pageLang(locale, i18n.global.availableLocales)
