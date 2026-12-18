@@ -19,6 +19,17 @@ What changes in each Atrio release. The section for a version is also the text o
 - The full archives made before stay listed and restore as they did: a backup shows "Full archive" next to the
   ones that saved only what changed, and the usual cleanup removes the automatic ones in time.
 
+**Fixed**
+
+- An app with no web page of its own, such as iSponsorBlockTV, is no longer shown as "Not answering" while it works:
+  its page is tried only when its web port is published, by the app or by a container it shares the network of
+  (a VPN, for example), or when it uses the server's network.
+  ([#17](https://github.com/peppeaiello/atrio/issues/17))
+- The terminal and the logs at full screen cover the window again with their dark background, instead of showing
+  through under it. ([#18](https://github.com/peppeaiello/atrio/issues/18))
+- In Firefox, the glass of an app tile is drawn whole when the pointer moves over it.
+  ([#18](https://github.com/peppeaiello/atrio/issues/18))
+
 ## 0.1.39 — 2026-12-08
 
 **New**

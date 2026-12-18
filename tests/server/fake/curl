@@ -42,6 +42,8 @@ if m:
 # An app's own page: the answer set in state["pages"]["<port>"], or none at all
 m = re.match(r'https?://127\.0\.0\.1:(\d+)/', url)
 if m:
+    with open(os.path.join(DIR, 'calls.log'), 'a') as log:
+        log.write('curl ' + url + '\n')
     state = json.load(open(os.path.join(DIR, 'state.json')))
     sys.stdout.write(str(state.get('pages', {}).get(m.group(1), '000')))
     sys.exit(0 if state.get('pages', {}).get(m.group(1)) else 7)

@@ -14,7 +14,7 @@ text = open(path).read()
 head, _, tail = text.partition('x-casaos:\n    main: web\n')
 open(path, 'w').write(head + tail)
 PY
-docker_state "state['pages'] = {'8080': '401'}"
+docker_state "state['pages'] = {'8080': '401'}; state['containers'][0]['ports'] = ['8080', '8080']"
 printf 'ENABLED=1\nSERVICE=ntfy\nURL=https://ntfy.example\nTOPIC=t\nDISK=0\nHEALTH=0\nTEMP=0\nAPPS=0\nAPP_UPDATES=0\nUPDATES=0\n' > "$ATRIO_STATE/alerts.conf"
 
 alerts
@@ -81,4 +81,28 @@ alerts; alerts
 check "an app with a dot in its name keeps its own state" is "$(health a.b)" ok
 check "and the app with a similar name keeps its own" is "$(health aXb)" crashed
 check "each has its own memory" is "$(grep -cE '^app_state_a(\.|X)b=' "$ATRIO_STATE/alerts-memory")" 2
+# An app with no web page whose x-casaos block still names a port (issue #17): nothing publishes it,
+# so its page is not tried and it is not reported as not answering
+add_app tv ghcr.io/tv:1.0 sha256:tttt
+printf '    port_map: "9090"\n' >> "$ATRIO_APPS/tv/docker-compose.yml"
+alerts; alerts
+check "an app whose web port nobody publishes is fine" is "$(health tv)" ok
+check "its page is not even tried" lacks "$FAKE_DOCKER/calls.log" "127.0.0.1:9090"
+check "while the page of an app that publishes its port is" has "$FAKE_DOCKER/calls.log" "127.0.0.1:8080"
+docker_state "[c.update(mode='host') for c in state['containers'] if c['project'] == 'tv']"
+alerts; alerts
+check "on the host's network its page is tried, and not answering is reported" is "$(health tv)" no-answer
+docker_state "[c.update(mode='bridge') for c in state['containers'] if c['project'] == 'tv']"
+alerts
+check "back on its own network it is fine again" is "$(health tv)" ok
+add_app vpn ghcr.io/vpn:1.0 sha256:vvvv
+docker_state "[c.update(ports=['9090']) for c in state['containers'] if c['project'] == 'vpn']"
+alerts; alerts
+check "a port published by another container, such as a VPN the app goes through, is tried" is "$(health tv)" no-answer
+docker_state "[c.update(ports=[]) for c in state['containers'] if c['project'] == 'vpn']"
+alerts
+touch "$FAKE_DOCKER/inspect-fails"
+alerts; alerts
+check "when the ports cannot be read, every page is tried as before" is "$(health tv)" no-answer
+rm "$FAKE_DOCKER/inspect-fails"
 finish

@@ -38,6 +38,23 @@
 	position: relative;
 }
 
+// The terminal and the logs at full screen. vue-fullscreen moves its wrapper to <body>, and under
+// Vue 2 compatibility it does not get the classes given to it (fullScreen, fdark-bg): only this class,
+// its fullscreen-class, says it is at full screen. Above every window (issue #18), dark and padded.
+.atrio-fullscreen {
+	z-index: 1000;
+	padding: 0.75rem;
+	background-color: #1e1e1e;
+
+	.fullscreen-button {
+		position: absolute;
+		top: 0.5rem;
+		right: 0.5rem;
+		z-index: 2;
+		color: #cbd5e1;
+	}
+}
+
 .fdark-bg {
 	background-color: #1e1e1e !important;
 }

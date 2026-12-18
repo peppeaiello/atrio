@@ -11,6 +11,8 @@ registry: { ref: { id, digest } }. Files in that folder change its behaviour:
   no-compose-plugin  "docker compose" is not a docker command (only fake/docker-compose may work)
   no-standalone      fake/docker-compose is not installed either
   pull-on-up     compose up downloads an image that is missing, as on a new machine
+  inspect-fails  reading the containers' ports fails
+A container's published host ports are `ports` (a list of strings) and its network `mode` (bridge by default).
 Every call is appended to calls.log.
 """
 import json, os, re, sys
@@ -113,6 +115,11 @@ def inspect_container(c, fmt, state):
         return ''.join(m + '\n' for m in c['mounts'])
     if fmt.startswith('{{.Id}}'):
         return f"{c['id']} {c['project']}\n"
+    if '.NetworkSettings.Ports' in fmt:
+        if flag('inspect-fails'):
+            raise SystemExit(1)
+        ports = ''.join(p + ' ' for p in c.get('ports', []))
+        return f"{c.get('mode', 'bridge')}|{c['project']}|{ports}\n"
     if '.State.Pid' in fmt:
         return f"{c.get('pid', 0)} {c.get('mode', 'bridge')} {c['project']}\n"
     if '.State.OOMKilled' in fmt:
