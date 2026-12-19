@@ -43,7 +43,8 @@ its respective owners.
   checked as you type.
 - **Backups for each app**: its settings and the folders you choose, to another disk, a USB drive, a network folder
   or a cloud drive connected in Files, by hand or automatically every day or week. Going back takes one click, and
-  an update saves a backup first. Backups are encrypted and signed with a key that stays on the server; the settings
+  an update saves a backup first. After the first one, a backup saves only what changed, so the app stops for
+  seconds. Backups are encrypted and signed with a key that stays on the server; the settings
   show it on request, with how to open a backup without Atrio.
 - **Folder backups** with the same schedules and keep counts, restored as a copy or in place. After the first one,
   each backup saves only what changed, with [restic](https://restic.net): seconds instead of minutes for a big

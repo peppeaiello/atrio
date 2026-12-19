@@ -2,7 +2,7 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
-## Unreleased
+## 0.1.40 — 2026-12-19
 
 **New**
 
@@ -29,6 +29,13 @@ What changes in each Atrio release. The section for a version is also the text o
   through under it. ([#18](https://github.com/peppeaiello/atrio/issues/18))
 - In Firefox, the glass of an app tile is drawn whole when the pointer moves over it.
   ([#18](https://github.com/peppeaiello/atrio/issues/18))
+
+**Changed**
+
+- Atrio is now checked in a real browser before each release: the dashboard, every panel and the main windows open
+  and close with Esc and their X. This found that text shown after a panel had closed (an error that came back
+  late) stopped the code around it; it no longer does.
+- When CasaOS does not report the machine's model, the settings still open.
 
 ## 0.1.39 — 2026-12-08
 
