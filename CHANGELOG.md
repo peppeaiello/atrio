@@ -2,6 +2,14 @@
 
 What changes in each Atrio release. The section for a version is also the text of its GitHub release.
 
+## Unreleased
+
+**Fixed**
+
+- **App tiles no longer show bands of sharp wallpaper when you hover them** ([#18](https://github.com/peppeaiello/atrio/issues/18)).
+  Some browsers redrew the blur behind a tile only in part, so the tiles now have a darker see-through background
+  and no blur.
+
 ## 0.1.40 — 2026-12-19
 
 **New**

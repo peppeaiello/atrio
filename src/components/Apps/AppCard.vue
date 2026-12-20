@@ -1375,16 +1375,6 @@ export default {
 	.cards-content {
 		pointer-events: none;
 	}
-
-	// Firefox repaints only part of the blurred glass when something in the tile changes on hover
-	// (issue #18): on a layer of its own it is drawn whole. The glass is an empty layer and the
-	// menu opens on the page, so nothing inside it depends on this.
-	@supports (-moz-appearance: none) {
-		.blur-background {
-			transform: translateZ(0);
-			will-change: transform;
-		}
-	}
 }
 
 .atrio-card-menu {

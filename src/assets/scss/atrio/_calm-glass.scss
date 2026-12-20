@@ -9,6 +9,7 @@
 :root {
 	--atrio-glass-bg: rgba(15, 23, 42, 0.45);
 	--atrio-glass-bg-strong: rgba(15, 23, 42, 0.72);
+	--atrio-glass-tile-bg: rgba(15, 23, 42, 0.74);
 	--atrio-glass-hover: rgba(255, 255, 255, 0.06);
 	--atrio-glass-border: rgba(255, 255, 255, 0.08);
 	// Strong enough that a sharp line in the wallpaper (a ridge, a horizon) does not show through a tile
@@ -35,6 +36,14 @@
 	-webkit-backdrop-filter: var(--atrio-glass-blur);
 	border-radius: var(--atrio-radius-lg);
 	box-shadow: inset 0 0 0 1px var(--atrio-glass-border);
+}
+
+// App tiles: no blur behind them. Browsers sometimes redraw the blur of a tile only in part, leaving bands of sharp
+// wallpaper (issue #18), so the tiles get a darker see-through background instead.
+.app-card .blur-background {
+	background-color: var(--atrio-glass-tile-bg);
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
 }
 
 .widget {
