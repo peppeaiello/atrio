@@ -192,6 +192,14 @@ const en = {
   closeSearch: 'Close search',
   downloadPreparing: 'Download starting…',
   downloadComma: 'Folders with a comma in their name cannot be downloaded as a ZIP: rename them first',
+  uploadExistsOne: '“{name}” is already here',
+  uploadExistsMany: '{n} files are already here',
+  uploadExistsBody: 'Replacing deletes the version already here for good.',
+  uploadSkipOne: 'Skip it',
+  uploadSkipMany: 'Skip them',
+  uploadReplaceOne: 'Replace it',
+  uploadReplaceMany: 'Replace them',
+  uploadAlreadyQueued: 'Already uploading: {n} skipped',
 }
 
 const it = {
@@ -384,6 +392,14 @@ const it = {
   closeSearch: 'Chiudi ricerca',
   downloadPreparing: 'Download in avvio…',
   downloadComma: 'Le cartelle con una virgola nel nome non si possono scaricare come ZIP: rinominale prima',
+  uploadExistsOne: '“{name}” è già qui',
+  uploadExistsMany: '{n} file sono già qui',
+  uploadExistsBody: 'Sostituendo, la versione che c’è già viene cancellata per sempre.',
+  uploadSkipOne: 'Saltalo',
+  uploadSkipMany: 'Saltali',
+  uploadReplaceOne: 'Sostituiscilo',
+  uploadReplaceMany: 'Sostituiscili',
+  uploadAlreadyQueued: 'Già in caricamento: {n} saltati',
 }
 
 // vue-i18n 8 exposes mergeLocaleMessage on the instance, vue-i18n 9 on `global`.

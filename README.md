@@ -136,6 +136,22 @@ Then reload CasaOS in your browser with `Ctrl+F5`. The script:
 
 Nothing else changes: CasaOS, your apps and their data are left as they are.
 
+### Without an SSH client
+
+You can run the same command from the browser, in the terminal built into CasaOS:
+
+1. Open CasaOS and click the terminal icon (`>_`, "Terminal & Logs") in the top bar, next to the settings icon.
+2. On the **Terminal** tab, sign in with the user and password you use on the server's command line (not your
+   CasaOS account), port `22`, and click **Connect**.
+3. Paste the install command and press Enter. `sudo` asks for that password again: nothing shows while you type it.
+4. Near the end the terminal says it is closing and goes away: the install still finishes. Wait a few seconds, then
+   reload the page with `Ctrl+F5`.
+
+This terminal signs in to the server itself over SSH, so the machine needs an SSH server (`openssh-server`) that
+accepts passwords; CasaOS does not install one. If **Connect** says to check the username and port, check the
+password too, or run the command with a keyboard and screen on the server. `root` usually cannot sign in this way:
+use your own user, the one `sudo` lets run the install.
+
 ## Update
 
 A red dot on the settings icon (the sliders at the top) tells you a new release is out. Open the settings: under

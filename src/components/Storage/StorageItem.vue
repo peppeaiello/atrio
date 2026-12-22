@@ -50,6 +50,7 @@
 <script>
 import {mixin} from '@/mixins/mixin';
 import delay   from 'lodash/delay';
+import { escapeHtml } from '@/plugins/appBackup';
 
 export default {
 	name: "storage-item",
@@ -123,7 +124,8 @@ export default {
 
 			this.$buefy.dialog.prompt({
 				title: this.$t('Format'),
-				message: this.$t('Enter the password to continue:'),
+				// Said before the password: formatting erases the whole storage, not only Atrio's files
+				message: escapeHtml(this.$t('Everything on {name} is erased for good, files and folders. Enter the password to continue:', { name: mount_point || path })),
 				inputAttrs: {
 					type: "password"
 				},

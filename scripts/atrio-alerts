@@ -1011,7 +1011,8 @@ app_condition() {
 				running=$((running + 1))
 				[ "$health" = unhealthy ] && { printf 'unhealthy	'; return; } ;;
 			exited|dead)
-				if [ "$oom" = true ] || ! [[ "$code" =~ ^(0|137|143)$ ]]; then
+				# 130, 137 and 143: ended by the signal of a stop (SIGINT, SIGKILL, SIGTERM), not on its own
+				if [ "$oom" = true ] || ! [[ "$code" =~ ^(0|130|137|143)$ ]]; then
 					printf 'crashed	%s' "$code"
 					return
 				fi
@@ -1060,7 +1061,8 @@ check_app_health() {
 			case "$condition" in
 				ok|stopped)
 					memory_set "app_bad_$app" 0
-					if [ -n "$shown" ] && [ "$shown" != ok ] && [ "$shown" != stopped ]; then
+					# Stopped by someone while it had a problem: over, but not "working again"
+					if [ "$condition" = ok ] && [ -n "$shown" ] && [ "$shown" != ok ] && [ "$shown" != stopped ]; then
 						log_activity app-up ok "$app" ""
 						[ "${SEND_DOWN:-1}" = 1 ] && ! muted "$app" && send "$(text up_title)" "$(text up_body "$(app_title "$app")")" 3 "white_check_mark"
 					fi

@@ -55,6 +55,8 @@ main() {
 		"$UNITS"/atrio-check-updates.service "$UNITS"/atrio-check-updates.timer \
 		"$UNITS"/atrio-core.service "$UNITS"/atrio-core.path "$ROOT"/usr/local/bin/atrio-core
 	systemctl daemon-reload
+	# A unit that had failed would stay in systemctl --failed until the next reboot
+	systemctl reset-failed 'atrio-*' >/dev/null 2>&1 || true
 	# The backups stay where they are, and only this key can read them: it stays too, with the keys
 	# a settings file replaced (backup.key.replaced-*), the only ones that read the backups made before
 	if [ -f "$STATE/backup.key" ]; then

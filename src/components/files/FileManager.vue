@@ -15,6 +15,7 @@ import {
   activity,
   baseName,
   canDisconnect,
+  checkUploads,
   createFile,
   createFolder,
   disconnect,
@@ -34,6 +35,7 @@ import {
   parentPath,
   previewMode,
   remove,
+  removeStaleTemps,
   rename,
   shareAddresses,
   shareFolder,
@@ -536,8 +538,58 @@ const uploadMenu = ref(null)
 
 function onPicked(e) {
   const files = [...e.target.files]
-  enqueueUploads(files.map(file => ({ file, relativePath: file.webkitRelativePath || file.name })), path.value)
+  startUpload(files.map(file => ({ file, relativePath: file.webkitRelativePath || file.name })), path.value)
   e.target.value = ''
+}
+
+// CasaOS replaces a file with the same name without asking: the names are checked first and, if some
+// are taken, the user chooses (as for Copy and Move) between replacing and skipping them.
+const uploadConflict = ref(null) // { entries, dir, replaced, staleTemps }
+
+async function startUpload(entries, dir) {
+  let check
+  try {
+    check = await checkUploads(entries, dir)
+  }
+  catch (e) {
+    notify(errorMessage(e), 'error')
+    return
+  }
+  const queued = new Set(check.queued)
+  const fresh = entries.filter(entry => !queued.has(entry))
+  if (queued.size)
+    notify(t('uploadAlreadyQueued', { n: queued.size }))
+  if (!fresh.length)
+    return
+  if (check.replaced.length) {
+    uploadConflict.value = { entries: fresh, dir, replaced: check.replaced, staleTemps: check.staleTemps }
+    return
+  }
+  sendUploads(fresh, dir, check.staleTemps)
+}
+
+async function sendUploads(entries, dir, staleTemps) {
+  try {
+    await removeStaleTemps(staleTemps)
+  }
+  catch (e) {
+    notify(errorMessage(e), 'error')
+    return
+  }
+  enqueueUploads(entries, dir)
+}
+
+function resolveUploadConflict(choice) {
+  const conflict = uploadConflict.value
+  uploadConflict.value = null
+  focusRoot()
+  if (!conflict || choice === 'cancel')
+    return
+  const skipped = new Set(choice === 'skip' ? conflict.replaced : [])
+  const entries = conflict.entries.filter(entry => !skipped.has(entry))
+  const sent = new Set(entries.map(entry => `${joinPath(conflict.dir, entry.relativePath)}.tmp`))
+  if (entries.length)
+    sendUploads(entries, conflict.dir, conflict.staleTemps.filter(temp => sent.has(temp)))
 }
 
 const dragDepth = ref(0)
@@ -584,7 +636,7 @@ async function onDrop(e) {
     [...e.dataTransfer.files].forEach(file => dropped.push({ file, relativePath: file.name }))
   }
   if (dropped.length)
-    enqueueUploads(dropped, dir)
+    startUpload(dropped, dir)
 }
 
 // Reads a dropped file or folder (recursively) into { file, relativePath } entries.
@@ -1404,6 +1456,33 @@ const singleSelected = computed(() => selectedItems.value.length === 1)
         </button>
         <button :disabled="dialog.busy" class="btn btn--danger-solid" type="button" @click="submitDialog">
           <FilesIcon :size="16" name="trash" />{{ $t('files.delete') }}
+        </button>
+      </template>
+    </FilesDialog>
+
+    <FilesDialog
+      v-if="uploadConflict"
+      :title="uploadConflict.replaced.length === 1 ? $t('files.uploadExistsOne', { name: uploadConflict.replaced[0].file.name }) : $t('files.uploadExistsMany', { n: uploadConflict.replaced.length })"
+      @close="resolveUploadConflict('cancel')"
+    >
+      <p>{{ $t('files.uploadExistsBody') }}</p>
+      <ul class="delete-list">
+        <li v-for="entry in uploadConflict.replaced.slice(0, 6)" :key="entry.relativePath">
+          <FilesIcon :name="kindOf({ name: entry.file.name })" :size="15" />{{ entry.relativePath }}
+        </li>
+        <li v-if="uploadConflict.replaced.length > 6">
+          …
+        </li>
+      </ul>
+      <template #actions>
+        <button class="btn" type="button" @click="resolveUploadConflict('cancel')">
+          {{ $t('files.cancel') }}
+        </button>
+        <button autofocus class="btn" type="button" @click="resolveUploadConflict('skip')">
+          {{ $t(uploadConflict.replaced.length === 1 ? 'files.uploadSkipOne' : 'files.uploadSkipMany') }}
+        </button>
+        <button class="btn btn--danger-solid" type="button" @click="resolveUploadConflict('replace')">
+          {{ $t(uploadConflict.replaced.length === 1 ? 'files.uploadReplaceOne' : 'files.uploadReplaceMany') }}
         </button>
       </template>
     </FilesDialog>

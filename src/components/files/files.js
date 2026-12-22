@@ -358,7 +358,69 @@ export function onUploaded(listener) {
   return () => uploadListeners.delete(listener)
 }
 
-// entries: [{ file: File, relativePath: 'a/b.txt' }], dir: absolute destination folder
+function uploadTarget(dir, relativePath) {
+  return joinPath(dir, relativePath)
+}
+
+function isQueued(target) {
+  return activity.uploads.some(u => (u.status === 'waiting' || u.status === 'uploading') && uploadTarget(u.dir, u.relativePath) === target)
+}
+
+// CasaOS writes an upload into "<name>.tmp" and then renames it over "<name>": a file that is already
+// there is replaced without a word, and a leftover "<name>.tmp" longer than the new file leaves its tail
+// in it. Before uploading, this reads the destination folders the upload lands in (only those that
+// already exist) and returns:
+// - replaced: entries that would replace a file already there
+// - staleTemps: leftover "<name>.tmp" files that the upload would write into
+// - queued: entries whose destination is already waiting or uploading
+export async function checkUploads(entries, dir) {
+  const listings = new Map() // relative folder -> Promise<Map(name -> is_dir) | null>
+  function listing(rel) {
+    if (!listings.has(rel)) {
+      listings.set(rel, (async () => {
+        if (rel) {
+          const parts = rel.split('/')
+          const name = parts.pop()
+          const parent = await listing(parts.join('/'))
+          if (!parent || parent.get(name) !== true)
+            return null
+        }
+        const items = await listFolder(rel ? joinPath(dir, rel) : dir)
+        return new Map(items.map(item => [item.name, !!item.is_dir]))
+      })())
+    }
+    return listings.get(rel)
+  }
+  const result = { replaced: [], staleTemps: [], queued: [] }
+  for (const entry of entries) {
+    const relativePath = entry.relativePath || entry.file.name
+    const target = uploadTarget(dir, relativePath)
+    if (isQueued(target)) {
+      result.queued.push(entry)
+      continue
+    }
+    const parts = relativePath.split('/')
+    const name = parts.pop()
+    const here = await listing(parts.join('/'))
+    if (!here)
+      continue
+    if (here.get(name) === false)
+      result.replaced.push(entry)
+    if (here.get(`${name}.tmp`) === false)
+      result.staleTemps.push(`${target}.tmp`)
+  }
+  return result
+}
+
+// Removes leftover "<name>.tmp" files before an upload writes into them. CasaOS would rename them
+// onto the new file anyway, so nothing that would have survived the upload is lost.
+export async function removeStaleTemps(paths) {
+  if (paths.length)
+    await remove(paths)
+}
+
+// entries: [{ file: File, relativePath: 'a/b.txt' }], dir: absolute destination folder.
+// Call checkUploads first: this sends what it is given.
 export function enqueueUploads(entries, dir) {
   entries.forEach(({ file, relativePath }) => {
     activity.uploads.push({
@@ -379,8 +441,12 @@ export function enqueueUploads(entries, dir) {
 
 export function cancelUpload(upload) {
   if (upload.status === 'waiting' || upload.status === 'uploading') {
+    const started = upload.status === 'uploading'
     upload.status = 'canceled'
     upload.xhr?.abort()
+    // The part already sent stays on the server as "<name>.tmp": not left behind in the folder
+    if (started)
+      remove([`${uploadTarget(upload.dir, upload.relativePath)}.tmp`]).catch(() => {})
   }
 }
 

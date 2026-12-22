@@ -87,6 +87,13 @@ function unregisterAppStore(id) {
 			emit("refreshAppStore");
 			getSourceList();
 		}
+	}).catch(err => {
+		// Refused (the default store, a server error): say so instead of leaving the source as if nothing happened
+		app.$buefy.toast.open({
+			message: err.response?.data?.message || "Failed to update the information source of the app store.",
+			duration: 5000,
+			type: 'is-warning'
+		})
 	}).finally(() => {
 		operationSourceName.value = -1;
 		removeLoadingState.value = false;

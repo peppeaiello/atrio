@@ -167,12 +167,20 @@ core_root 1
 core_setup
 check "the original CasaOS core is back" cmp -s "$r/usr/bin/casaos" "$r/official"
 check "CasaOS is restarted for it" has "$FAKE_DOCKER/calls.log" "systemctl restart casaos"
+check "and atrio-core no longer shows as failed" has "$FAKE_DOCKER/calls.log" "systemctl reset-failed atrio-core.service atrio-core.path"
 check "atrio-core and its units are gone" test ! -e "$r/usr/local/bin/atrio-core" -a ! -e "$r/etc/systemd/system/atrio-core.path" -a ! -e "$r/etc/systemd/system/atrio-core.service"
 check "and its manifest" test ! -e "$r/usr/local/share/atrio/casaos-core"
 check "and what it kept" test ! -e "$r/state/core" -a ! -e "$r/state/core-status.json"
 : > "$FAKE_DOCKER/calls.log"
 core_setup
 check "a second setup leaves CasaOS alone" lacks "$FAKE_DOCKER/calls.log" "systemctl restart casaos"
+# systemd lists a unit that failed until the next reboot, even with its file gone
+check "the failed state of atrio-core is cleared" has "$FAKE_DOCKER/calls.log" "systemctl reset-failed atrio-core.service atrio-core.path"
+: > "$FAKE_DOCKER/calls.log"
+touch "$r/etc/systemd/system/atrio-core.service"
+core_setup
+check "but not while a unit file of it is still there" lacks "$FAKE_DOCKER/calls.log" "systemctl reset-failed atrio-core"
+rm "$r/etc/systemd/system/atrio-core.service"
 core_root 2
 rm "$r/state/core/casaos.original"
 core_setup

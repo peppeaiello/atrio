@@ -4,8 +4,24 @@ What changes in each Atrio release. The section for a version is also the text o
 
 ## Unreleased
 
+**New**
+
+- **Uninstalling an app says which folders go.** With "Delete userdata" ticked, CasaOS deletes every folder whose path
+  has the app's name in it, not only its settings: for the Immich of the App Store that is `/DATA/Gallery/immich`,
+  the whole photo library. The window now lists those folders before asking, with a warning in red when some are
+  outside the apps' own folder.
+- README: how to install Atrio from the terminal built into CasaOS, without an SSH client.
+
 **Fixed**
 
+- **Uploading no longer replaces a file without asking.** CasaOS puts an uploaded file in place of one with the same
+  name without a word. Files now checks first, and asks whether to replace or skip the files that are already there.
+  What an interrupted or canceled upload left behind no longer ends up inside the next one.
+- Formatting a storage says which one, and that everything on it is erased, before asking for the password.
+- An App Store source that CasaOS does not remove now says why, instead of staying there with no message.
+- An app stopped by hand no longer shows as crashed when it ends with code 130 (some game servers do), and stopping
+  an app that had a problem no longer sends "App working again".
+- `atrio-core.service`, left by the withdrawn 0.1.28, no longer shows as failed in `systemctl --failed`.
 - **App tiles no longer show bands of sharp wallpaper when you hover them** ([#18](https://github.com/peppeaiello/atrio/issues/18)).
   Some browsers redrew the blur behind a tile only in part, so the tiles now have a darker see-through background
   and no blur.

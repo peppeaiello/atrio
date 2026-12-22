@@ -12,6 +12,7 @@ import commonI18n, { ice_i18n } from '@/mixins/base/common-i18n'
 import { backupRun, escapeHtml, setAutoUpdates, setIgnoreUpdates, updateApp } from '@/plugins/appBackup'
 import { SERVER_APP, SETTINGS_APP } from '@/plugins/serverHub'
 import { loadHub } from '@/plugins/serverHubLoad'
+import { foldersDeletedOnUninstall, outsideAppData } from '@/plugins/uninstallFolders'
 
 // The update ring, the same size as the install one
 const PULL_RADIUS = 30
@@ -483,16 +484,37 @@ export default {
      * @description: Confirm before uninstall
      * @return {*} void
      */
-    uninstallConfirm() {
+    async uninstallConfirm() {
       this.$messageBus('apps_uninstall', this.item.name)
       this.$refs.dro.isActive = false
+      // "Delete userdata" removes every folder whose path holds the app's name, cut after it (CasaOS's rule):
+      // they are listed, so a photo library outside AppData (the official Immich) is never deleted unseen
+      let folders = []
+      if (this.isV2App) {
+        try {
+          const yaml = await this.$openAPI.appManagement.compose.myComposeApp(this.item.name, {
+            headers: { 'content-type': 'application/yaml', 'accept': 'application/yaml' },
+          }).then(res => res.data)
+          folders = foldersDeletedOnUninstall(YAML.parse(yaml), this.item.name)
+        }
+        catch (e) {
+          // Not read: the dialog then says nothing about the folders, as before
+        }
+      }
+      const outside = outsideAppData(folders)
+      const list = folders.length
+        ? `<div class="mt-2 is-size-7">${escapeHtml(this.$t('Ticked, CasaOS deletes these folders and everything in them:'))}<br>${folders.map(folder => `<code style="background: none; color: inherit; padding: 0">${escapeHtml(folder)}</code>`).join('<br>')}</div>`
+        : ''
+      const warning = outside.length
+        ? `<div class="mt-2 is-size-7 has-text-danger">${escapeHtml(this.$t('Some are outside the apps\' folder: photos, media or documents kept there are deleted too.'))}</div>`
+        : ''
       this.$buefy.dialog.confirm({
         // Named, so that it is clear which app goes
         title: this.$t('Uninstall {app}?', { app: this.title }),
         message: this.$t(`Data cannot be recovered after deletion! <br/>Continue on to uninstall this application?<br/>{divS}Delete userdata ( config folder ){divE}`, {
           divS: `<div class="is-flex is-align-items-center mt-4"><input type="checkbox"  id="checkDelConfig">`,
           divE: `</input></div>`,
-        }),
+        }) + list + warning,
         type: 'is-dark',
         confirmText: this.$t('Uninstall'),
         cancelText: this.$t('Cancel'),

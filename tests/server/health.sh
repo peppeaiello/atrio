@@ -50,9 +50,15 @@ alerts; alerts
 check "an app that stopped on its own" is "$(health web)" crashed
 check "with its exit code" has "$FAKE_DOCKER/sent.log" "web stopped on its own (exit code 1)."
 
-docker_state "state['containers'][0].update(state='exited', exit=143)"
-alerts; alerts
-check "an app stopped by someone is not a problem" is "$(health web)" stopped
+for code in 143 137 130; do
+	docker_state "state['containers'][0].update(state='exited', exit=1)"
+	alerts; alerts
+	: > "$FAKE_DOCKER/sent.log"
+	docker_state "state['containers'][0].update(state='exited', exit=$code)"
+	alerts; alerts
+	check "an app stopped by someone is not a problem ($code)" is "$(health web)" stopped
+	check "and is not said to be working again ($code)" test ! -s "$FAKE_DOCKER/sent.log"
+done
 docker_state "state['containers'][0].update(state='running', health='unhealthy')"
 alerts; alerts
 check "an app whose own health check fails" is "$(health web)" unhealthy

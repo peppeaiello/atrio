@@ -58,6 +58,7 @@ check "and keeps the backup key" is "$(cat "$root/var/lib/casaos/atrio/backup.ke
 check "and the key a settings file replaced" test -n "$(ls "$root"/var/lib/casaos/atrio/backup.key.replaced-* 2>/dev/null)"
 check "and nothing else" is "$(ls "$root/var/lib/casaos/atrio" | grep -cv '^backup\.key')" 0
 check "the Docker Compose it downloaded goes too" test ! -e "$root/usr/local/lib/atrio"
+check "no unit of Atrio stays listed as failed" has "$FAKE_DOCKER/calls.log" "systemctl reset-failed atrio-*"
 
 # Files made by hand: a link, a file outside the folder, a newer format, values that are not valid
 make_file() {
