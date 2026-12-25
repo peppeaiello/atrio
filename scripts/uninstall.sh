@@ -4,6 +4,28 @@
 #   curl -fsSL https://raw.githubusercontent.com/peppeaiello/atrio/main/scripts/uninstall.sh | sudo bash
 set -euo pipefail
 
+# Apps shared in HTTPS through Tailscale Serve (atrio-backup, TS_SERVE): Tailscale would keep sharing them, and
+# the list of Atrio's own goes away with its state. Only entries that still send where Atrio set them are
+# turned off, never the ones made by hand.
+stop_sharing() {
+	local list="$1" socket="${ATRIO_TS_SOCKET:-/var/run/tailscale/tailscaled.sock}" config app port target
+	[ -s "$list" ] && command -v tailscale >/dev/null 2>&1 || return 0
+	if ! config=$(timeout 30 tailscale --socket="$socket" serve status --json 2>/dev/null < /dev/null | tr -d ' \t\r\n'); then
+		echo "Tailscale did not answer: apps shared in HTTPS may still be shared. See them with: tailscale serve status" >&2
+		return 0
+	fi
+	while read -r app port target; do
+		[ -n "$target" ] || continue
+		case "$config" in
+			*":$port\":{\"Handlers\":{\"/\":{\"Proxy\":\"$target\"}}}"*) ;;
+			*) continue ;;
+		esac
+		if ! timeout 30 tailscale --socket="$socket" serve --https="$port" off >/dev/null 2>&1 < /dev/null; then
+			echo "$app is still shared through Tailscale. To stop it: sudo tailscale serve --https=$port off" >&2
+		fi
+	done < "$list"
+}
+
 main() {
 	# Another root folder, for the tests in tests/server only
 	local ROOT="${ATRIO_ROOT:-}"
@@ -57,6 +79,7 @@ main() {
 	systemctl daemon-reload
 	# A unit that had failed would stay in systemctl --failed until the next reboot
 	systemctl reset-failed 'atrio-*' >/dev/null 2>&1 || true
+	stop_sharing "$STATE/tailscale-serve"
 	# The backups stay where they are, and only this key can read them: it stays too, with the keys
 	# a settings file replaced (backup.key.replaced-*), the only ones that read the backups made before
 	if [ -f "$STATE/backup.key" ]; then

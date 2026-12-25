@@ -73,6 +73,29 @@ bash "$SCRIPTS/atrio-backup" --scheduled >/dev/null 2>&1
 check "an uninstalled app stops being shared" is "$(config 'sorted(d["TCP"])')" "['8444']"
 check "and is forgotten" test ! -s "$ATRIO_STATE/tailscale-serve"
 
+# Atrio itself uninstalled: its shares go, the user's own stay
+uninstall_atrio() {
+	rm -rf "$SB/root"
+	mkdir -p "$SB/root/var/lib/casaos/www" "$SB/root/etc/systemd/system"
+	cp -a "$ATRIO_STATE" "$SB/root/var/lib/casaos/atrio"
+	mkdir -p "$SB/root/var/lib/casaos/atrio/casaos-ui-original"
+	echo CasaOS > "$SB/root/var/lib/casaos/atrio/casaos-ui-original/index.html"
+	ATRIO_ROOT="$SB/root" bash "$SCRIPTS/uninstall.sh" > "$SB/uninstall.log" 2>&1
+}
+share web 8080
+# One of Atrio's list whose port the user has since given to something else
+echo "old 8444 http://127.0.0.1:8099" >> "$ATRIO_STATE/tailscale-serve"
+touch "$FAKE_DOCKER/ts-serve-fails"
+uninstall_atrio
+check "uninstalling goes on when Tailscale refuses" has "$SB/root/var/lib/casaos/www/index.html" CasaOS
+check "and says how to stop the share by hand" has "$SB/uninstall.log" "sudo tailscale serve --https=8443 off"
+rm "$FAKE_DOCKER/ts-serve-fails"
+uninstall_atrio
+check "uninstalling Atrio stops its shares, not the user's own" is "$(config 'sorted(d["TCP"])')" "['8444']"
+check "and finishes" has "$SB/uninstall.log" "CasaOS UI restored"
+unshare web
+unshare old
+
 # Failures and bad requests
 touch "$FAKE_DOCKER/ts-serve-fails"
 share web 8080

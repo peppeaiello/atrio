@@ -77,14 +77,28 @@ export default {
 				this.$store.commit("SET_ACCESS_TOKEN", userRes.data.data.token.access_token);
 				this.$store.commit("SET_REFRESH_TOKEN", userRes.data.data.token.refresh_token);
 
+				await this.saveVersion()
+				this.$router.push("/");
+			} catch (err) {
+				// No answer, or one from the gateway because the service behind it is down: not a wrong password
+				const down = !err.response || err.response.status >= 500
+				this.message = this.$t(err.response?.data?.message || (down ? 'The server did not answer' : 'Username or Password error!'))
+				this.notificationShow = true
+			}
+		},
+		// The login already worked: without the version it goes on all the same. The router only wants one
+		// to be there, even empty, or it comes back to this page.
+		async saveVersion() {
+			try {
 				const versionRes = await this.$api.sys.getVersion();
 				if (versionRes.data.success == 200) {
 					localStorage.setItem("version", versionRes.data.data.current_version);
 				}
-				this.$router.push("/");
 			} catch (err) {
-				this.message = this.$t(err.response?.data?.message || 'Username or Password error!')
-				this.notificationShow = true
+				console.error(err)
+			}
+			if (localStorage.getItem("version") === null) {
+				localStorage.setItem("version", "")
 			}
 		}
 	}

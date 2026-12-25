@@ -27,6 +27,10 @@ What changes in each Atrio release. The section for a version is also the text o
 - An App Store source that CasaOS does not remove now says why, instead of staying there with no message.
 - An app stopped by hand no longer shows as crashed when it ends with code 130 (some game servers do), and stopping
   an app that had a problem no longer sends "App working again".
+- **Uninstalling Atrio stops sharing the apps it had put in HTTPS with Tailscale.** They stayed shared in the tailnet,
+  with nothing left that listed them. What you share yourself with `tailscale serve` is not touched.
+- The login page no longer says that the password is wrong when CasaOS does not answer, or when only its version
+  could not be read after a login that worked.
 - `atrio-core.service`, left by the withdrawn 0.1.28, no longer shows as failed in `systemctl --failed`.
 - **App tiles no longer show bands of sharp wallpaper when you hover them** ([#18](https://github.com/peppeaiello/atrio/issues/18)).
   Some browsers redrew the blur behind a tile only in part, so the tiles now have a darker see-through background
