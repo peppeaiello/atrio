@@ -3,30 +3,18 @@
 		<figure class="image _is-wordmark mb-3">
 			<img alt="Atrio" src="../assets/img/logo/atrio-wordmark-light.svg">
 		</figure>
-		<span v-if="!rssShow || rss.length === 0" class="intro-text atrio-brand-line ml-4">
+		<span class="intro-text atrio-brand-line ml-4">
 			<a :href="`https://github.com/peppeaiello/atrio/releases/tag/v${version}`" rel="noopener" target="_blank">v{{ version }}</a>
 			<span aria-hidden="true">·</span>
 			<span>{{ $t('The front door of your home server') }}</span>
 			<span aria-hidden="true">·</span>
 			<a href="https://github.com/IceWhaleTech/CasaOS-UI" rel="noopener" target="_blank">{{ $t('based on CasaOS-UI by IceWhale') }}</a>
 		</span>
-		<span v-else class="window ml-4">
-			<ul :style="{ '--time': 5 * line + 's', '--perc': perc, '--line': line }" class="scroll">
-				<li v-for="(item, key) in rss" :key="key" class="has-text-left" @click="$messageBus('connect_news')">
-					<a @click="gotoLink(item.link)" class="intro-text is-clickable" target="_blank"
-						rel="noopener noreferrer">
-						{{ item.title }}
-					</a>
-				</li>
-			</ul>
-		</span>
 
 	</div>
 </template>
 
 <script>
-import DOMPurify from 'dompurify';
-import { parse} from 'rss-to-json'
 export default {
 	name: "brand-bar",
 	components: {},
@@ -35,55 +23,7 @@ export default {
 			/* global __ATRIO_VERSION__ */
 			return __ATRIO_VERSION__
 		},
-		rssShow() {
-			let which = this.$store.state.rssSwitch
-			if (which) {
-				this.parseFeed()
-			}
-			return which
-		},
-		line() {
-			return this.rss.length
-		},
-		perc() {
-			return -(this.line - 1) / this.line * 100 + '%'
-		},
 	},
-	data() {
-		return {
-			rss: [],
-		};
-	},
-	methods: {
-		async parseFeed() {
-			// The feed is optional: offline or blocked, the bar just shows no news
-			try {
-				await this.loadFeed()
-			} catch (e) {
-				this.rss = []
-			}
-		},
-		async loadFeed() {
-			let params = await this.$api.file.getContent('/var/lib/casaos/baseinfo.conf').then(res => {
-				return JSON.parse(res.data.data)
-			})
-			this.$store.commit('SET_DEVICE_ID', params.i)
-			params.l = localStorage.getItem('lang') ? localStorage.getItem('lang') : navigator.language.toLowerCase().replace("-", "_");
-			let stringify = btoa(encodeURIComponent(JSON.stringify(params)))
-			let feed = await parse('https://blog-casaos.zimaspace.com/feed/tag/dashboard/?key=' + stringify)
-			const newFeed = feed.items.map(item => {
-				return {
-					title: item.title,
-					link: DOMPurify.sanitize(item.link, { ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|cid|xmpp):|[^a-z]|[a-z+.1-9]+(?:[^a-z+.1-9]|$))/i })
-				}
-			})
-			this.rss = newFeed
-		},
-
-		gotoLink(link) {
-			window.open(link, '_blank')
-		}
-	}
 }
 </script>
 
@@ -141,52 +81,6 @@ export default {
 		width: auto;
 	}
 }
-
-// -----------------scroll start-----------------
-@keyframes scroll {
-	0% {
-		transform: translate(0, 0);
-	}
-
-	100% {
-		transform: translate(0, -100%); // Jump upwards
-	}
-}
-
-.window {
-	height: 1.25rem;
-	overflow: hidden;
-}
-
-.scroll {
-	width: 100%;
-	line-height: 1.25rem;
-	text-align: center;
-	animation-name: scroll;
-	animation-duration: var(--time);
-	animation-delay: 0s;
-	animation-iteration-count: infinite;
-	animation-timing-function: steps(var(--line), end);
-
-	li {
-		max-width: 15rem;
-		height: 1rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	li:hover {
-		text-decoration: underline;
-
-	}
-}
-
-.scroll:hover {
-	animation-play-state: paused;
-}
-
-// -----------------scroll end-----------------
 
 .atrio-brand-line {
 	display: inline-flex;

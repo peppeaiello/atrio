@@ -12,6 +12,12 @@ What changes in each Atrio release. The section for a version is also the text o
   outside the apps' own folder.
 - README: how to install Atrio from the terminal built into CasaOS, without an SSH client.
 
+**Removed**
+
+- **The news feed of the CasaOS blog**, off unless you had turned it on. It came from CasaOS-UI, and to get the news it
+  sent the blog the server's CasaOS details, its device ID included, which the question asked before turning it on did
+  not say. It no longer appears in Settings → Dashboard or after the first setup, and Atrio no longer contacts the blog.
+
 **Fixed**
 
 - **Uploading no longer replaces a file without asking.** CasaOS puts an uploaded file in place of one with the same

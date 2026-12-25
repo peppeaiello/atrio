@@ -105,7 +105,6 @@ export default {
         shortcuts_switch: false, // Not used
         widgets_switch: false, // Not used
         existing_apps_switch: true,
-        rss_switch: false,
       },
       updateInfo: {
         current_version: '0',
@@ -179,16 +178,6 @@ export default {
     'barData.recommend_switch': {
       handler(val) {
         this.$store.commit('SET_RECOMMEND_SWITCH', val)
-      },
-      deep: true,
-    },
-    'barData.rss_switch': {
-      handler(val, oldValue) {
-        this.$store.commit('SET_RSS_SWITCH', val)
-        if (val === oldValue || val === undefined) {
-          return
-        }
-        this.$messageBus('dashboardsetting_news', val.toString())
       },
       deep: true,
     },

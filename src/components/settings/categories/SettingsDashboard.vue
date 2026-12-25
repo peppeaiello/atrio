@@ -19,14 +19,7 @@ export default {
 			greetingDefault: GREETING_DEFAULT,
 			layoutPrefs,
 			consolePrefs,
-			// The switch moves at once; the news feed is only turned on once its privacy note is accepted
-			rss: Boolean(this.barData.rss_switch),
 		}
-	},
-	watch: {
-		'barData.rss_switch'(value) {
-			this.rss = Boolean(value)
-		},
 	},
 	methods: {
 		setGreetingSize,
@@ -34,25 +27,6 @@ export default {
 		setGreetingText,
 		setLayoutWidth,
 		setConsoleView,
-		rssConfirm(value) {
-			this.rss = value
-			if (!value) {
-				this.$emit('save', { rss_switch: false })
-				return
-			}
-			this.$buefy.dialog.confirm({
-				title: this.$t('Show news feed from CasaOS Blog'),
-				message: this.$t(
-					'CasaOS dashboard will get the the latest news feed of https://blog.casaos.io via Internet, which might leave your visit records to the site. Do you accept?',
-				),
-				type: 'is-dark',
-				confirmText: this.$t('Accept'),
-				cancelText: this.$t('Cancel'),
-				onConfirm: () => this.$emit('save', { rss_switch: true }),
-				// Still off, as it was
-				onCancel: () => (this.rss = false),
-			})
-		},
 	},
 }
 </script>
@@ -116,11 +90,6 @@ export default {
 			<b-icon icon="display-applications-outline" pack="casa" size="is-20" />
 			<span class="atrio-setting-label">{{ $t('Show Recommended Apps') }}</span>
 			<b-switch :model-value="barData.recommend_switch" class="mr-0" @update:model-value="$emit('save', { recommend_switch: $event })" />
-		</div>
-		<div class="atrio-setting-row">
-			<b-icon icon="news-outline" pack="casa" size="is-20" />
-			<span class="atrio-setting-label">{{ $t('Show news feed from CasaOS Blog') }}</span>
-			<b-switch :model-value="rss" class="mr-0" @update:model-value="rssConfirm" />
 		</div>
 		<div v-if="$store.state.notImportList.length > 0" class="atrio-setting-row">
 			<b-icon icon="docker-outline" pack="casa" size="is-20" />
