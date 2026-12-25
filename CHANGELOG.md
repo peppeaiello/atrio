@@ -25,12 +25,21 @@ What changes in each Atrio release. The section for a version is also the text o
   What an interrupted or canceled upload left behind no longer ends up inside the next one.
 - Formatting a storage says which one, and that everything on it is erased, before asking for the password.
 - An App Store source that CasaOS does not remove now says why, instead of staying there with no message.
+- The menu of the App Store sources stays open after the bin is clicked, so the removal can be confirmed.
 - An app stopped by hand no longer shows as crashed when it ends with code 130 (some game servers do), and stopping
   an app that had a problem no longer sends "App working again".
 - **Uninstalling Atrio stops sharing the apps it had put in HTTPS with Tailscale.** They stayed shared in the tailnet,
   with nothing left that listed them. What you share yourself with `tailscale serve` is not touched.
 - The login page no longer says that the password is wrong when CasaOS does not answer, or when only its version
   could not be read after a login that worked.
+- **A backup folder that stops answering no longer holds a backup for ever.** When a NAS went to sleep halfway, the
+  app could stay stopped and the other backups waiting. Writing now has a limit, an hour plus time for the size of
+  the data, after which the backup ends with an error and the app starts again.
+- Push alerts in Italian give the reason of a failed backup or update in Italian too.
+- Two pages asking for a backup at the same moment no longer write in the same request file.
+- Updating Atrio on a very slow connection is no longer cut short after five minutes.
+- Settings says how the file with a replaced backup key is really named, and how to open a backup with restic when
+  there is more than one `restic-…` folder.
 - `atrio-core.service`, left by the withdrawn 0.1.28, no longer shows as failed in `systemctl --failed`.
 - **App tiles no longer show bands of sharp wallpaper when you hover them** ([#18](https://github.com/peppeaiello/atrio/issues/18)).
   Some browsers redrew the blur behind a tile only in part, so the tiles now have a darker see-through background

@@ -101,7 +101,7 @@ export default {
 				if (e.message === OTHER_KEY) {
 					this.$buefy.dialog.confirm({
 						title: this.$t('Replace the backup key?'),
-						message: this.$t('This server already has a backup key, different from the one in the file. With the key from the file, the backups made on the old server can be restored here; backups made on this server until now need its current key, which is kept on the server in a file named backup.key.replaced.'),
+						message: this.$t('This server already has a backup key, different from the one in the file. With the key from the file, the backups made on the old server can be restored here; backups made on this server until now need its current key, which is kept on the server in a file whose name starts with backup.key.replaced.'),
 						confirmText: this.$t('Replace the key'),
 						cancelText: this.$t('Cancel'),
 						type: 'is-danger',

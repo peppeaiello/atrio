@@ -281,6 +281,8 @@ read_request() {
 		esac
 	done < "$REQUEST"
 	rm -f "$REQUEST"
+	# Requests a page began and never sent (closed halfway): they may hold the password of a settings file
+	find "$STATE" -maxdepth 1 -type f -name 'backup-request.*.tmp' -mmin +10 -delete 2>/dev/null
 	case "$ACTION" in
 		scan|backup|restore|delete|destination|forget|schedule|export-settings|import-settings|images|remove-images|check-updates|update-app|ignore-updates|auto-updates|network|disk-test|tailscale) ;;
 		folders|overview|folder-save|folder-backup|folder-restore|folder-delete|folder-remove) ;;
@@ -664,7 +666,7 @@ restic_in() {
 	local store="$1"
 	shift
 	mkdir -p "$RESTIC_CACHE" 2>/dev/null && chmod 700 "$RESTIC_CACHE" 2>/dev/null
-	# RESTIC_LIMIT: the longest it may take, for the checks
+	# RESTIC_LIMIT: the longest it may take, for the backups and the checks
 	RESTIC_REPOSITORY="$store" RESTIC_PASSWORD_FILE="$KEY" RESTIC_CACHE_DIR="$RESTIC_CACHE" ${RESTIC_LIMIT:+timeout -k 10 "$RESTIC_LIMIT"} "$RESTIC_BIN" "$@"
 }
 
@@ -713,7 +715,7 @@ start_again() {
 on_exit() {
 	local code=$?
 	[ -n "$TMP_ARCHIVE" ] && rm -f "$TMP_ARCHIVE" "$TMP_ARCHIVE.info"
-	[ -n "$UPLOAD_TMP" ] && timeout 60 rm -f "$UPLOAD_TMP"
+	[ -n "$UPLOAD_TMP" ] && timeout -k 5 60 rm -f "$UPLOAD_TMP"
 	[ -n "$COMPOSE_TMP" ] && rm -f "$COMPOSE_TMP"
 	[ -n "$RESTIC_TMP" ] && rm -f "$RESTIC_TMP" "$RESTIC_TMP.bz2"
 	[ -n "$RESTORE_TMP" ] && rm -rf "$RESTORE_TMP"
@@ -839,6 +841,27 @@ find_in() {
 # The longest reading the file of $1 bytes may take: ten minutes, plus the time it takes at 1 MB/s
 read_limit() {
 	printf '%s' "${ATRIO_READ_LIMIT:-$(( 600 + ${1:-0} / 1000000 ))}"
+}
+
+# The longest writing $1 bytes in the backup folder may take, so that a share that stops answering halfway does
+# not keep an app stopped, and the other backups waiting, for ever. Far more than a slow cloud drive needs: an
+# hour, plus the time it takes at 200 kB/s; three days when the size is not known (-1).
+write_limit() {
+	if [ -n "${ATRIO_WRITE_LIMIT:-}" ]; then
+		printf '%s' "$ATRIO_WRITE_LIMIT"
+	elif [ "${1:--1}" -lt 0 ]; then
+		printf 259200
+	else
+		printf '%s' $(( 3600 + $1 / 200000 ))
+	fi
+}
+
+# The message for a write that failed with code $1: out of time, or $2
+write_failed() {
+	case "$1" in
+		124|137) fail "The backup folder is too slow or not answering" ;;
+		*) fail "$2" ;;
+	esac
 }
 
 size_of() {
@@ -1184,7 +1207,7 @@ make_archive() {
 # start_again is up to the caller. $1: reason, then the folders. Nothing goes through the staging
 # folder: restic writes small files one at a time, also on a share.
 make_app_snapshot() {
-	local reason="$1" total=0 size path id images ids name store free out code snap added known excludes=()
+	local reason="$1" total=0 size unknown=0 path id images ids name store free out code snap added known excludes=()
 	shift
 	mkdir -p "$DEST/$APP" || fail "Could not create the backup folder"
 	chmod 700 "$DEST" "$DEST/$APP" 2>/dev/null
@@ -1193,6 +1216,7 @@ make_app_snapshot() {
 	for path in "$@"; do
 		size=$(folder_size "$path")
 		[ "$size" -gt 0 ] && total=$((total + size))
+		[ "$size" -ge 0 ] || unknown=1
 	done
 	name=$(restic_store_name)
 	store="$DEST/$APP_BUCKET/$name"
@@ -1204,7 +1228,7 @@ make_app_snapshot() {
 		fi
 		write_status running preparing
 		mkdir -p "$DEST/$APP_BUCKET" && chmod 700 "$DEST/$APP_BUCKET" 2>/dev/null
-		restic_in "$store" init -q >/dev/null 2>&1 || fail "The backup could not be written: is there enough space?"
+		RESTIC_LIMIT=$(write_limit 0) restic_in "$store" init -q >/dev/null 2>&1 || write_failed $? "The backup could not be written: is there enough space?"
 		chmod 700 "$store" 2>/dev/null
 	fi
 	id=$(new_id)
@@ -1222,7 +1246,9 @@ make_app_snapshot() {
 
 	write_status running archiving
 	out=$(mktemp) || fail "Could not create a temporary file"
-	restic_in "$store" backup --json --host atrio --tag "atrio-app=$APP" "${excludes[@]}" -- "$APPS/$APP" "$@" 2>/dev/null \
+	size="$total"
+	[ "$unknown" = 0 ] || size=-1
+	RESTIC_LIMIT=$(write_limit "$size") restic_in "$store" backup --json --host atrio --tag "atrio-app=$APP" "${excludes[@]}" -- "$APPS/$APP" "$@" 2>/dev/null \
 		| grep '"message_type":"summary"' > "$out"
 	code=${PIPESTATUS[0]}
 	snap=$(sed -n 's/.*"snapshot_id":"\([0-9a-f]\{64\}\)".*/\1/p' "$out" | tail -n 1)
@@ -1230,7 +1256,7 @@ make_app_snapshot() {
 	rm -f "${out:?}"
 	# Unlike a folder in use, a stopped app has no file that goes away while reading: a file that could
 	# not be read (3) would be missing from the restored app
-	[ "$code" -eq 0 ] && [ -n "$snap" ] || fail "The backup could not be written: is there enough space?"
+	[ "$code" -eq 0 ] && [ -n "$snap" ] || write_failed "$code" "The backup could not be written: is there enough space?"
 
 	TMP_ARCHIVE="$DEST/$APP/$id.info.tmp"
 	{
@@ -1262,7 +1288,7 @@ make_app_backup() {
 # $1: the folder it goes to, the app's by default
 publish_archive() {
 	[ -n "$STAGED" ] || return 0
-	local id free size final="${1:-$DEST/$APP}" info="$STAGED.info.tmp"
+	local id free size sum limit final="${1:-$DEST/$APP}" info="$STAGED.info.tmp" failed="The backup could not be copied to the backup folder"
 	id=$(basename "$STAGED" .tar.gz)
 	write_status running uploading
 	size=$(stat -c %s "$STAGED")
@@ -1272,13 +1298,14 @@ publish_archive() {
 		fail "Not enough free space in the backup folder"
 	fi
 	UPLOAD_TMP="$final/$id.tar.gz.tmp"
-	cp --no-preserve=all "$STAGED" "$UPLOAD_TMP" || fail "The backup could not be copied to the backup folder"
-	[ "$(sha256sum "$UPLOAD_TMP" | cut -d' ' -f1)" = "$(sha256sum "$STAGED" | cut -d' ' -f1)" ] \
-		|| fail "The backup could not be copied to the backup folder"
-	mv "$UPLOAD_TMP" "$final/$id.tar.gz" || fail "The backup could not be copied to the backup folder"
+	limit=$(write_limit "$size")
+	timeout -k 10 "$limit" cp --no-preserve=all "$STAGED" "$UPLOAD_TMP" || write_failed $? "$failed"
+	sum=$(timeout -k 10 "$limit" sha256sum "$UPLOAD_TMP") || write_failed $? "$failed"
+	[ "${sum%% *}" = "$(sha256sum "$STAGED" | cut -d' ' -f1)" ] || fail "$failed"
+	timeout -k 10 600 mv "$UPLOAD_TMP" "$final/$id.tar.gz" || write_failed $? "$failed"
 	UPLOAD_TMP="$final/$id.info.tmp"
-	cp --no-preserve=all "$info" "$UPLOAD_TMP" && mv "$UPLOAD_TMP" "$final/$id.info" \
-		|| fail "The backup could not be copied to the backup folder"
+	timeout -k 10 600 cp --no-preserve=all "$info" "$UPLOAD_TMP" || write_failed $? "$failed"
+	timeout -k 10 600 mv "$UPLOAD_TMP" "$final/$id.info" || write_failed $? "$failed"
 	UPLOAD_TMP=""
 	rm -f "$STAGED" "$info"
 	STAGED=""
@@ -2355,11 +2382,12 @@ make_folder_archive() {
 # like an archive's: the snapshot it is, the store, and what it added. $1: reason, $2: the folder.
 # Nothing goes through the staging folder: restic writes small files one at a time, also on a share.
 make_folder_snapshot() {
-	local reason="$1" path="$2" dir="$DEST/$FOLDER_BUCKET/$JOB" total free id name store known out code snap added excludes=()
+	local reason="$1" path="$2" dir="$DEST/$FOLDER_BUCKET/$JOB" total free id name store known limit out code snap added excludes=()
 	mkdir -p "$dir" || fail "Could not create the backup folder"
 	chmod 700 "$DEST" "$DEST/$FOLDER_BUCKET" "$dir" 2>/dev/null
 	backup_key >/dev/null || fail "Could not create the backup key"
 	total=$(folder_size "$path")
+	limit=$(write_limit "$total")
 	[ "$total" -ge 0 ] || total=0
 	name=$(restic_store_name)
 	store="$DEST/$FOLDER_BUCKET/$name"
@@ -2370,7 +2398,7 @@ make_folder_snapshot() {
 			fail "Not enough free space in the backup folder"
 		fi
 		write_status running preparing
-		restic_in "$store" init -q >/dev/null 2>&1 || fail "The backup could not be written: is there enough space?"
+		RESTIC_LIMIT=$(write_limit 0) restic_in "$store" init -q >/dev/null 2>&1 || write_failed $? "The backup could not be written: is there enough space?"
 		chmod 700 "$store" 2>/dev/null
 	fi
 	id=$(new_id "$dir")
@@ -2381,14 +2409,14 @@ make_folder_snapshot() {
 
 	write_status running archiving
 	out=$(mktemp) || fail "Could not create a temporary file"
-	restic_in "$store" backup --json --host atrio --tag "atrio-job=$JOB" "${excludes[@]}" -- "$path" 2>/dev/null \
+	RESTIC_LIMIT="$limit" restic_in "$store" backup --json --host atrio --tag "atrio-job=$JOB" "${excludes[@]}" -- "$path" 2>/dev/null \
 		| grep '"message_type":"summary"' > "$out"
 	code=${PIPESTATUS[0]}
 	snap=$(sed -n 's/.*"snapshot_id":"\([0-9a-f]\{64\}\)".*/\1/p' "$out" | tail -n 1)
 	added=$(sed -n 's/.*"data_added_packed":\([0-9]*\).*/\1/p' "$out" | tail -n 1)
 	rm -f "${out:?}"
 	# 3: a file could not be read (it went away while reading); the folder is in use, and the rest is saved
-	{ [ "$code" -eq 0 ] || [ "$code" -eq 3 ]; } && [ -n "$snap" ] || fail "The backup could not be written: is there enough space?"
+	{ [ "$code" -eq 0 ] || [ "$code" -eq 3 ]; } && [ -n "$snap" ] || write_failed "$code" "The backup could not be written: is there enough space?"
 
 	TMP_ARCHIVE="$dir/$id.info.tmp"
 	printf 'TIME=%s\nREASON=%s\nBYTES=%s\nKIND=folder\nFORMAT=restic\nSTORE=%s\nSNAPSHOT=%s\nADDED=%s\nFOLDER=%s\n' \

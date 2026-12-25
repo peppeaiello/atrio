@@ -78,6 +78,7 @@ export default {
 				<p>{{ $t('The files come back in the restored folder, with their full paths. Backups made before Atrio 0.1.15 are not encrypted: tar alone opens them.') }}</p>
 				<p>{{ $t('Backups that save only what changed are in a folder named restic-… inside @folders (folder backups) or @apps (app backups). They open with restic (restic.net), on Linux, Mac or Windows: put backup.key in @folders or @apps, and run this command there, with the path of the folder in place of FOLDER (for an app, one of its data folders, or /var/lib/casaos/apps/ and its name for its settings). "snapshots" in place of "restore…" lists every backup.') }}</p>
 				<InstallCommand :command="resticCommand" />
+				<p>{{ $t('If there is more than one restic-… folder, write the name of one in place of restic-*: each opens with the key it was made with.') }}</p>
 			</div>
 		</template>
 	</section>

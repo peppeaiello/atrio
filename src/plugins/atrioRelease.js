@@ -11,6 +11,8 @@ const REPO = 'peppeaiello/atrio'
 const STATE = '/var/lib/casaos/atrio'
 const POLL_MS = 2000
 const TIMEOUT_MS = 5 * 60 * 1000
+// An updater that says it is running may be downloading on a slow line: systemd stops it after an hour
+const RUNNING_TIMEOUT_MS = 60 * 60 * 1000
 // The settings icon stays up to date on a page left open for days
 const RECHECK_MS = 6 * 60 * 60 * 1000
 const RETRY_MS = 5 * 60 * 1000
@@ -161,7 +163,7 @@ export async function startUpdate() {
 			release.run.error = status.message || 'The update failed, Atrio was not changed'
 			return
 		}
-		if (Date.now() - started > TIMEOUT_MS) {
+		if (Date.now() - started > (fresh && status.state === 'running' ? RUNNING_TIMEOUT_MS : TIMEOUT_MS)) {
 			release.run.error = 'The update is taking too long'
 			return
 		}
@@ -254,10 +256,10 @@ export async function ensureUpdater() {
 	// under a running one would run pieces of it. Not while one runs, nor in the two minutes after one
 	// finished: it still writes its log, and the new web UI it put in starts its restore unit, which
 	// sleeps 30 seconds before it looks and leaves. A "running" left by an updater that died is
-	// stale after 15 minutes.
+	// stale after an hour, when systemd would have stopped it.
 	const status = await readStatus()
 	const age = status ? Date.now() - Date.parse(status.time) : Infinity
-	if (age < 2 * 60 * 1000 || (status?.state === 'running' && age < 15 * 60 * 1000)) return 'busy'
+	if (age < 2 * 60 * 1000 || (status?.state === 'running' && age < RUNNING_TIMEOUT_MS)) return 'busy'
 	try {
 		const written = await api.file.update(UPDATER, shipped)
 		if (written.data.success !== 200) return 'no'

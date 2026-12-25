@@ -59,11 +59,19 @@ async function run(fields) {
 		const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 		const lines = Object.entries({ ...fields, TOKEN: token }).flatMap(([key, value]) =>
 			(Array.isArray(value) ? value : [value]).map((item) => `${key}=${String(item).replace(/[\r\n]/g, '')}`))
-		const temp = `${REQUEST}.tmp`
-		await api.file.create(temp)
-		const written = await api.file.update(temp, `${lines.join('\n')}\n`)
-		const renamed = written.data.success === 200 && await api.file.rename(temp, REQUEST)
-		if (!renamed || renamed.data.success !== 200) throw new Error('Could not reach the backup service on the server')
+		// A name of its own: two pages asking at the same moment must not write in the same file
+		const temp = `${REQUEST}.${token}.tmp`
+		let sent = false
+		try {
+			await api.file.create(temp)
+			const written = await api.file.update(temp, `${lines.join('\n')}\n`)
+			const renamed = written.data.success === 200 && await api.file.rename(temp, REQUEST)
+			sent = Boolean(renamed) && renamed.data.success === 200
+		}
+		finally {
+			if (!sent) await api.batch.delete(JSON.stringify([temp])).catch(() => {})
+		}
+		if (!sent) throw new Error('Could not reach the backup service on the server')
 
 		let started = Date.now()
 		let seen = ''
@@ -89,8 +97,9 @@ async function run(fields) {
 				started = Date.now()
 			}
 			else if (Date.now() - started > PICKUP_MS) {
-				// Not taken: removed, so it does not run later, after the page said it failed
-				await api.batch.delete(JSON.stringify([REQUEST])).catch(() => {})
+				// Not taken: removed, so it does not run later, after the page said it failed. Only this
+				// page's own: the file may be another page's request by now
+				if ((await read(REQUEST))?.includes(`TOKEN=${token}`)) await api.batch.delete(JSON.stringify([REQUEST])).catch(() => {})
 				throw new Error('Could not reach the backup service on the server')
 			}
 		}

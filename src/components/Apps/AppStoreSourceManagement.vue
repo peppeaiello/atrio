@@ -188,7 +188,8 @@ onBeforeUnmount(() => {
 					</template>
 
 					<b-dropdown-item v-for="item in sourceList" :key="item.id" aria-role="menu-item" custom>
-						<p :ref="`removeButton${item.id}`" class="is-flex is-align-items-center">
+						<!-- .stop: the icon clicked is replaced at once, so the menu would take it for a click outside and close -->
+						<p :ref="`removeButton${item.id}`" class="is-flex is-align-items-center" @click.stop>
 							<span class="has-text-full-04 is-flex-grow-1 one-line">{{ item.name }}</span>
 							<template v-if="operationSourceName !== item.id">
 								<b-icon class="close-button" custom-size="casa-16px" icon="trash-outline" pack="casa"

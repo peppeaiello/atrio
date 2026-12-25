@@ -33,7 +33,7 @@ printf 'ENABLED=1\nSERVICE=ntfy\nURL=https://ntfy.example\nTOPIC=test-topic\nDIS
 mkdir -p "$ATRIO_STATE/schedules"
 printf 'EVERY=daily\nTIME=03:00\nDAY=1\nKEEP=2\nSLOT=1\nLAST_TIME=2026-11-10T03:00:00+01:00\nLAST_ERROR=The backup folder is not valid\n' > "$ATRIO_STATE/schedules/web"
 alerts
-check "a failed automatic backup sends an alert" has "$FAKE_DOCKER/sent.log" "Il backup automatico di web non è riuscito: The backup folder is not valid"
+check "a failed automatic backup sends an alert" has "$FAKE_DOCKER/sent.log" "Il backup automatico di web non è riuscito: La cartella dei backup non è valida"
 check "to the topic set" has "$FAKE_DOCKER/sent.log" "https://ntfy.example/test-topic"
 alerts
 check "only once" is "$(grep -c "non è riuscito" "$FAKE_DOCKER/sent.log")" 1
@@ -42,10 +42,10 @@ alerts
 check "a failed automatic update sends an alert" has "$FAKE_DOCKER/sent.log" "web non è stata aggiornata in automatico: The new version did not start"
 alerts
 check "only once too" is "$(grep -c "aggiornata in automatico" "$FAKE_DOCKER/sent.log")" 1
-printf 'web\t2026-11-11T04:00:00+01:00\terror\tA new major version is out (1.2.0 → 2.0.0): it needs your confirmation\tabc\n' > "$ATRIO_STATE/auto-update-results"
+printf 'web\t2026-11-11T04:00:00+01:00\terror\tA new major version is out (1.2.0 → 2.0.0): it needs your confirmation, so the app was not changed. Read the release notes, then update it from Atrio\tabc\n' > "$ATRIO_STATE/auto-update-results"
 alerts
 check "a new major version is said to need confirmation" has "$FAKE_DOCKER/sent.log" "$(printf '%s' 'Aggiornamento da confermare' | base64 -w0)"
-check "with the versions" has "$FAKE_DOCKER/sent.log" "1.2.0 → 2.0.0"
+check "with the versions, in the language of the alerts" has "$FAKE_DOCKER/sent.log" "È uscita una nuova versione principale (1.2.0 → 2.0.0): serve la tua conferma"
 check "the alerts settings are root-only" is "$(stat -c %a "$ATRIO_STATE/alerts.conf")" 600
 
 touch "$ATRIO_STATE/alerts-test" "$FAKE_DOCKER/push-fails"

@@ -195,6 +195,60 @@ text() {
 	fi
 }
 
+# Why a backup or an update failed, as atrio-backup wrote it (in English), in the language of the alerts. The
+# same words as the web UI, src/assets/lang/it_IT.json: tests/ui/alertreasons.test.mjs keeps them equal. One
+# that is not here stays in English.
+reason() {
+	local why="$1" jump
+	[ "$LANGUAGE" = it ] || { printf '%s' "$why" | head -c 300; return; }
+	case "$why" in
+		"The backup folder is not valid") echo "La cartella dei backup non è valida" ;;
+		"The backup folder is not connected: plug in the disk or reconnect the folder, or choose another one") echo "La cartella dei backup non è collegata: collega il disco, ricollega la cartella o scegline un'altra" ;;
+		"The backup folder is inside a folder of this app: choose another one") echo "La cartella dei backup sta dentro una cartella di quest'app: scegline un'altra" ;;
+		"Could not create the backup folder") echo "Impossibile creare la cartella dei backup" ;;
+		"Could not create the backup key") echo "Non è stato possibile creare la chiave dei backup" ;;
+		"Could not create a temporary file") echo "Impossibile creare un file temporaneo" ;;
+		"Could not create a temporary folder") echo "Impossibile creare una cartella temporanea" ;;
+		"Could not stop the app") echo "Impossibile fermare l'app" ;;
+		"Docker is not available") echo "Docker non è disponibile" ;;
+		"Not enough free space in the backup folder") echo "Spazio insufficiente nella cartella dei backup" ;;
+		"openssl is missing on the server: backups cannot be encrypted") echo "Sul server manca openssl: i backup non si possono cifrare" ;;
+		"The backup could not be copied to the backup folder") echo "Non è stato possibile copiare il backup nella sua cartella" ;;
+		"The backup could not be written: is there enough space?") echo "Impossibile scrivere il backup: c'è abbastanza spazio?" ;;
+		"The backup folder is too slow or not answering") echo "La cartella dei backup è troppo lenta o non risponde" ;;
+		"The backup stopped unexpectedly") echo "Il backup si è interrotto in modo imprevisto" ;;
+		"The folder is not there: plug in its disk or reconnect it") echo "La cartella non c'è: collega il suo disco o ricollegala" ;;
+		"This folder cannot be backed up: choose another one") echo "Di questa cartella non si può fare il backup: scegline un'altra" ;;
+		"Unknown app") echo "App sconosciuta" ;;
+		"Unknown folder") echo "Cartella sconosciuta" ;;
+		"The update stopped unexpectedly") echo "L'aggiornamento si è fermato all'improvviso" ;;
+		"The new version could not be downloaded, the app was not changed") echo "Non è stato possibile scaricare la nuova versione, l'app non è stata cambiata" ;;
+		"The new version did not start, so the app went back to how it was before the update") echo "La nuova versione non è partita, quindi l'app è tornata com'era prima dell'aggiornamento" ;;
+		"The App Store's version does not match this app, it was not changed") echo "La versione dell'App Store non corrisponde a quest'app, che non è stata cambiata" ;;
+		"The files are back, but the app did not start: check it in its panel") echo "I file sono tornati, ma l'app non è partita: controllala nel suo pannello" ;;
+		"The files are back, but the app is not running properly: check its logs") echo "I file sono tornati, ma l'app non funziona bene: controlla i log" ;;
+		"This backup is damaged and was not restored") echo "Questo backup è danneggiato e non è stato ripristinato" ;;
+		"The backup could not be restored, nothing was changed") echo "Impossibile ripristinare il backup, non è cambiato nulla" ;;
+		"The backup could not be read from the backup folder") echo "Non è stato possibile leggere il backup dalla sua cartella" ;;
+		"Not enough free space to restore this backup") echo "Spazio insufficiente per ripristinare questo backup" ;;
+		"Changed after it was made, or made on another server") echo "Modificato dopo la creazione, o creato su un altro server" ;;
+		"The backup is missing from the backup store") echo "Il backup manca dall'archivio dei backup" ;;
+		"Made by an older Atrio without a signature: it can only be restored from the default backup folder") echo "Fatto da un Atrio più vecchio, senza firma: si può ripristinare solo dalla cartella dei backup predefinita" ;;
+		"The archive is incomplete or damaged") echo "L'archivio è incompleto o danneggiato" ;;
+		"The archive cannot be decrypted and read to the end") echo "L'archivio non si può decifrare e leggere fino in fondo" ;;
+		"The backup store has damaged data") echo "L'archivio dei backup contiene dati danneggiati" ;;
+		"Docker Compose is not installed on the server, and Atrio cannot download it for this processor: install the docker-compose-plugin package") echo "Docker Compose non è installato sul server, e Atrio non può scaricarlo per questo processore: installa il pacchetto docker-compose-plugin" ;;
+		"Docker Compose is not installed on the server, and Atrio could not download it: check the server's internet connection, or install the docker-compose-plugin package") echo "Docker Compose non è installato sul server, e Atrio non è riuscito a scaricarlo: controlla la connessione a internet del server, o installa il pacchetto docker-compose-plugin" ;;
+		"Docker Compose is not installed on the server, and there is not enough space to download it (about 35 MB in /usr/local): free some space, or install the docker-compose-plugin package") echo "Docker Compose non è installato sul server, e non c'è abbastanza spazio per scaricarlo (circa 35 MB in /usr/local): libera un po' di spazio, o installa il pacchetto docker-compose-plugin" ;;
+		"The Docker Compose that was downloaded is not the expected one, and was not used: try again later, or install the docker-compose-plugin package") echo "Il Docker Compose scaricato non è quello previsto, e non è stato usato: riprova più tardi, o installa il pacchetto docker-compose-plugin" ;;
+		"Docker Compose was downloaded, but it does not run on this server: install the docker-compose-plugin package") echo "Docker Compose è stato scaricato, ma non funziona su questo server: installa il pacchetto docker-compose-plugin" ;;
+		"A new major version is out ("*"): "*)
+			jump="${why#*(}"
+			echo "È uscita una nuova versione principale (${jump%%)*}): serve la tua conferma, quindi l'app non è stata cambiata. Leggi le note di rilascio, poi aggiornala da Atrio" ;;
+		*) printf '%s' "$why" | head -c 300 ;;
+	esac
+}
+
 # --- Sending -----------------------------------------------------------------------------------
 
 LAST_SENT="" LAST_ERROR=""
@@ -1106,22 +1160,22 @@ check_backups() {
 		[ -f "$file" ] || continue
 		name=$(basename "$file")
 		[[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] && [[ "$name" != *.tmp ]] || continue
-		error=$(sed -n 's/^LAST_ERROR=//p' "$file" | head -n 1 | head -c 200)
+		error=$(sed -n 's/^LAST_ERROR=//p' "$file" | head -n 1)
 		time=$(sed -n 's/^LAST_TIME=//p' "$file" | head -n 1)
 		[ -n "$error" ] && [ -n "$time" ] || continue
 		[ "$(memory_get "backup_$name")" = "$time" ] && continue
-		send "$(text backup_title)" "$(text backup_body "$(app_title "$name")" "$error")" 4 "warning" && memory_set "backup_$name" "$time"
+		send "$(text backup_title)" "$(text backup_body "$(app_title "$name")" "$(reason "$error")")" 4 "warning" && memory_set "backup_$name" "$time"
 	done
 	# Folder backups: the same alert, with the folder where the app would be
 	for file in "$STATE/folder-jobs"/*; do
 		[ -f "$file" ] || continue
 		name=$(basename "$file")
 		[[ "$name" =~ ^[a-f0-9]{12}$ ]] || continue
-		error=$(sed -n 's/^LAST_ERROR=//p' "$file" | head -n 1 | head -c 200)
+		error=$(sed -n 's/^LAST_ERROR=//p' "$file" | head -n 1)
 		time=$(sed -n 's/^LAST_TIME=//p' "$file" | head -n 1)
 		[ -n "$error" ] && [ -n "$time" ] || continue
 		[ "$(memory_get "folder_backup_$name")" = "$time" ] && continue
-		send "$(text backup_title)" "$(text backup_body "$(sed -n 's/^PATH=//p' "$file" | head -n 1 | tr -d '\000-\037' | head -c 200)" "$error")" 4 "warning" \
+		send "$(text backup_title)" "$(text backup_body "$(sed -n 's/^PATH=//p' "$file" | head -n 1 | tr -d '\000-\037' | head -c 200)" "$(reason "$error")")" 4 "warning" \
 			&& memory_set "folder_backup_$name" "$time"
 	done
 }
@@ -1140,7 +1194,7 @@ check_backup_checks() {
 				[ "$(memory_get "$name")" = 1 ] && continue
 				# An app is named by its title, a folder by its path
 				case "$key" in @folders/*) ;; *) label=$(app_title "$label") ;; esac
-				send "$(text damaged_title)" "$(text damaged_body "$label" "$id" "$(printf '%s' "$why" | head -c 200)")" 4 "warning" \
+				send "$(text damaged_title)" "$(text damaged_body "$label" "$id" "$(reason "$why")")" 4 "warning" \
 					&& memory_set "$name" 1 ;;
 		esac
 	done < "$STATE/backup-checks"
@@ -1156,7 +1210,7 @@ check_auto_updates() {
 		title=auto_update_title
 		# A new major version waits for the user: said as such, not as a failure
 		case "$message" in "A new major version"*) title=major_update_title ;; esac
-		send "$(text "$title")" "$(text auto_update_body "$(app_title "$name")" "$(printf '%s' "$message" | head -c 200)")" 4 "warning" \
+		send "$(text "$title")" "$(text auto_update_body "$(app_title "$name")" "$(reason "$message")")" 4 "warning" \
 			&& memory_set "auto_update_$name" "$time"
 	done < "$STATE/auto-update-results"
 }

@@ -55,7 +55,7 @@ Description=Install the latest Atrio web UI for CasaOS
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/atrio-update
-TimeoutStartSec=10min
+TimeoutStartSec=60min
 UNIT
 
 cat > "$ROOT"/etc/systemd/system/atrio-update.path <<'UNIT'
@@ -77,7 +77,7 @@ Description=Put Atrio back after a CasaOS update replaces the web UI
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/atrio-update --restore
-TimeoutStartSec=10min
+TimeoutStartSec=60min
 UNIT
 
 cat > "$ROOT"/etc/systemd/system/atrio-restore.path <<'UNIT'
